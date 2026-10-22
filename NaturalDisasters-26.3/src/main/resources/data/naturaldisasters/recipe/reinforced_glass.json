@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": ["BBB", "BIB", "BBB"],
+  "key": {"B": "minecraft:glass", "I": "minecraft:iron_ingot"},
+  "result": {"id": "naturaldisasters:reinforced_glass", "count": 8}
+}

@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": ["III", "IBI"],
+  "key": {"I": "minecraft:iron_ingot", "B": "minecraft:iron_block"},
+  "result": {"id": "naturaldisasters:storm_hatch", "count": 1}
+}

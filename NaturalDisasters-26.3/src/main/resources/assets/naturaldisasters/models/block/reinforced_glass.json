@@ -1,0 +1,4 @@
+{
+  "parent": "naturaldisasters:block/reinforced_overlay",
+  "textures": {"base": "minecraft:block/glass", "frame": "naturaldisasters:block/reinforced_glass_frame"}
+}

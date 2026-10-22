@@ -1,0 +1,14 @@
+{
+  "values": [
+    "naturaldisasters:weather_radar",
+    "naturaldisasters:tornado_siren",
+    "naturaldisasters:anemometer",
+    "naturaldisasters:reinforced_concrete",
+    "naturaldisasters:reinforced_stone_bricks",
+    "naturaldisasters:reinforced_bricks",
+    "naturaldisasters:reinforced_planks",
+    "naturaldisasters:reinforced_glass",
+    "naturaldisasters:storm_door",
+    "naturaldisasters:storm_hatch"
+  ]
+}

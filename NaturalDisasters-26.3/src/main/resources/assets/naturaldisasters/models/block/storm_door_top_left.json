@@ -1,0 +1,5 @@
+{
+  "parent": "minecraft:block/door_top_left",
+  "render_type": "minecraft:cutout",
+  "textures": {"bottom": "naturaldisasters:block/storm_door_bottom", "top": "naturaldisasters:block/storm_door_top"}
+}

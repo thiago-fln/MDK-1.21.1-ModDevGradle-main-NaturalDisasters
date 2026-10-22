@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": ["SSS", "STS", "SSS"],
+  "key": {"S": "#minecraft:sand", "T": "minecraft:string"},
+  "result": {"id": "naturaldisasters:sandbags", "count": 8}
+}
