@@ -61,5 +61,14 @@
         "pitch": 0.6
       }
     ]
+  },
+  "hurricane_wind": {
+    "subtitle": "subtitles.naturaldisasters.hurricane_wind",
+    "sounds": [
+      {
+        "name": "minecraft:item/elytra/elytra_loop",
+        "pitch": 0.8
+      }
+    ]
   }
 }

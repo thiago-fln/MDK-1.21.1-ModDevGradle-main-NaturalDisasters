@@ -1,5 +1,6 @@
 package com.naturaldisasters.client;
 
+import com.naturaldisasters.ClientConfig;
 import com.naturaldisasters.Config;
 import com.naturaldisasters.NaturalDisasters;
 import com.naturaldisasters.weather.HemisphereSetting;
@@ -48,5 +49,17 @@ public final class WorldCreationHooks {
                             HemisphereSetting.setPending(value);
                         });
         event.addListener(button);
+
+        boolean volcanoes = ClientConfig.LAST_VOLCANOES.get();
+        HemisphereSetting.setPendingVolcanoes(volcanoes);
+        CycleButton<Boolean> volcanoButton = CycleButton.onOffBuilder(volcanoes)
+                .withTooltip(v -> Tooltip.create(Component.translatable("volcano.naturaldisasters.world_option.tooltip")))
+                .create(screen.width - width - 6, screen.height - 33 - 48, width, 20,
+                        Component.translatable("volcano.naturaldisasters.world_option"), (b, value) -> {
+                            HemisphereSetting.setPendingVolcanoes(value);
+                            ClientConfig.LAST_VOLCANOES.set(value);
+                            ClientConfig.SPEC.save();
+                        });
+        event.addListener(volcanoButton);
     }
 }

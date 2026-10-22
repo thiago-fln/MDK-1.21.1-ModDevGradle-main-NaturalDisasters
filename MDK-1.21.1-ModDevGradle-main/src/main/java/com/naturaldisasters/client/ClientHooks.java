@@ -13,6 +13,7 @@ import com.naturaldisasters.entity.MultivortexEntity;
 import com.naturaldisasters.entity.TornadoEntity;
 import com.naturaldisasters.entity.WaterspoutEntity;
 import com.naturaldisasters.network.RadarGridPayload;
+import com.naturaldisasters.network.ServerSettingsPayload;
 import com.naturaldisasters.network.ShakePayload;
 import com.naturaldisasters.network.WeatherSyncPayload;
 import net.minecraft.client.Minecraft;
@@ -42,6 +43,12 @@ public final class ClientHooks {
         ClientWeatherState.latest = payload;
         Minecraft mc = Minecraft.getInstance();
         ClientWeatherState.lastSyncTime = mc.level == null ? 0 : mc.level.getGameTime();
+    }
+
+    public static void handleServerSettings(ServerSettingsPayload payload) {
+        ClientWeatherState.serverSettings = payload.values();
+        ClientWeatherState.canEditServerSettings = payload.canEdit();
+        if (Minecraft.getInstance().screen instanceof com.naturaldisasters.client.screen.SettingsScreen screen) screen.onServerSettings();
     }
 
     public static void handleRadarGrid(RadarGridPayload payload) {
@@ -82,13 +89,16 @@ public final class ClientHooks {
         if (dist > 400 || ParticleSprites.DUST == null) return;
         float density = ClientConfig.PARTICLE_DENSITY.get().floatValue();
         float distFactor = dist < 96 ? 1f : (float) (96 / dist);
-        int count = Math.round((6 + tornado.getIntensity() * 5) * tornado.getScale() * density * distFactor);
+        int count = Math.round((6 + tornado.getIntensity() * 5) * tornado.getScale() * density * distFactor * Perf.quality());
         RandomSource r = level.random;
         ParticleEngine engine = mc.particleEngine;
 
-        for (int i = 0; i < count; i++) {
+        int funnel = Perf.take(count);
+        for (int i = 0; i < funnel; i++) {
             int sub = -1;
-            if (tornado instanceof MultivortexEntity m && r.nextFloat() < 0.5f) sub = r.nextInt(m.getSubVortexCount());
+            if (tornado instanceof MultivortexEntity m && m.getSubVortexCount() > 0 && r.nextFloat() < 0.5f) {
+                sub = r.nextInt(m.getSubVortexCount());
+            }
             double t = sub >= 0 ? r.nextDouble() * 0.5 : Math.pow(r.nextDouble(), 1.4);
             float radiusFrac = 0.75f + r.nextFloat() * 0.5f;
             float angle = r.nextFloat() * Mth.TWO_PI;
@@ -112,10 +122,11 @@ public final class ClientHooks {
         }
 
         if (!(tornado instanceof WaterspoutEntity)) {
-            spawnBlockDebris(mc, level, tornado, Math.round(count * 0.5f), r);
-            kickUpGround(level, tornado, Math.round(count * 0.5f), r);
+            if (ClientConfig.BLOCK_DEBRIS.get()) spawnBlockDebris(mc, level, tornado, Perf.take(Math.round(count * 0.5f)), r);
+            boolean ground = ClientConfig.GROUND_PARTICLES.get();
+            if (ground) kickUpGround(level, tornado, Perf.take(Math.round(count * 0.5f)), r);
             // inflow: dust dragged along the ground towards the funnel from well outside it
-            int inflow = Math.round(count * 0.35f);
+            int inflow = ground ? Perf.take(Math.round(count * 0.35f)) : 0;
             float pull = tornado.getPullRadius();
             for (int i = 0; i < inflow; i++) {
                 engine.add(new InflowParticle(level, tornado, ParticleSprites.DUST, pull * (0.75f + r.nextFloat() * 0.35f),
@@ -126,7 +137,7 @@ public final class ClientHooks {
         // ground debris ring swirling at the base
         if (!(tornado instanceof WaterspoutEntity)) {
             SpriteSet debris = ParticleSprites.DEBRIS;
-            int ring = Math.round(count * 0.6f);
+            int ring = Perf.take(Math.round(count * 0.6f));
             for (int i = 0; i < ring; i++) {
                 engine.add(new VortexParticle(level, tornado, VortexParticle.Kind.DEBRIS, debris,
                         r.nextDouble() * 0.08, 1.1f + r.nextFloat() * 1.2f, r.nextFloat() * Mth.TWO_PI, -1));

@@ -8,6 +8,7 @@ import com.naturaldisasters.Config;
  */
 public final class HemisphereSetting {
     private static volatile Boolean pendingSouth;
+    private static volatile Boolean pendingVolcanoes;
 
     private HemisphereSetting() {}
 
@@ -17,6 +18,17 @@ public final class HemisphereSetting {
 
     public static void clearPending() {
         pendingSouth = null;
+        pendingVolcanoes = null;
+    }
+
+    public static void setPendingVolcanoes(boolean enabled) {
+        pendingVolcanoes = enabled;
+    }
+
+    /** Volcanoes setting for a world being created now. */
+    public static boolean volcanoesForNewWorld() {
+        Boolean p = pendingVolcanoes;
+        return p != null ? p : Config.DEFAULT_VOLCANOES.get();
     }
 
     public static boolean forNewWorld() {

@@ -18,19 +18,4 @@ public class LandspoutEntity extends TornadoEntity {
     public void setIntensity(float intensity) {
         super.setIntensity(Math.min(intensity, 1.9f));
     }
-
-    @Override
-    public float coreMultiplier() {
-        return 0.55f;
-    }
-
-    @Override
-    public float radiusProfile(double t) {
-        return (float) (0.5 + 1.6 * Math.pow(t, 2.0));
-    }
-
-    @Override
-    public float swayFactor() {
-        return 1.3f;
-    }
 }

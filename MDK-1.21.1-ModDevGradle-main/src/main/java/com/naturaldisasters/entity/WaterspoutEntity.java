@@ -29,16 +29,6 @@ public class WaterspoutEntity extends TornadoEntity {
     }
 
     @Override
-    public float coreMultiplier() {
-        return 0.7f;
-    }
-
-    @Override
-    public float radiusProfile(double t) {
-        return (float) (0.45 + 2.2 * Math.pow(t, 2.6));
-    }
-
-    @Override
     protected void groundEffects(net.minecraft.server.level.ServerLevel level) {
         // over water there is nothing to scour
     }

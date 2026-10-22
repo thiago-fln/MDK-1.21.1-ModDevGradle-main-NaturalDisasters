@@ -2,8 +2,10 @@ package com.naturaldisasters.weather;
 
 import com.naturaldisasters.disaster.Earthquake;
 import com.naturaldisasters.disaster.FloodManager;
+import com.naturaldisasters.disaster.Hurricane;
 import com.naturaldisasters.disaster.Sandstorm;
 import com.naturaldisasters.disaster.Tsunami;
+import com.naturaldisasters.disaster.Volcano;
 import com.naturaldisasters.entity.TornadoVariant;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -26,6 +28,10 @@ public class DisasterData extends SavedData {
     public final List<Earthquake> earthquakes = new ArrayList<>();
     public final List<Sandstorm> sandstorms = new ArrayList<>();
     public final List<Tsunami> tsunamis = new ArrayList<>();
+    public final List<Hurricane> hurricanes = new ArrayList<>();
+    public final List<Volcano> volcanoesList = new ArrayList<>();
+    /** Whether this world has volcanoes (chosen on the Create World screen, fixed afterwards). */
+    public boolean volcanoes = HemisphereSetting.volcanoesForNewWorld();
     public final FloodManager flood = new FloodManager();
     public float windAngle = (float) (Math.random() * Math.PI * 2);
     public float windSpeed = 0.12f;
@@ -83,6 +89,13 @@ public class DisasterData extends SavedData {
         ListTag ts = new ListTag();
         for (Tsunami t : tsunamis) ts.add(t.save());
         tag.put("tsunamis", ts);
+        ListTag hs = new ListTag();
+        for (Hurricane h : hurricanes) hs.add(h.save());
+        tag.put("hurricanes", hs);
+        ListTag vs = new ListTag();
+        for (Volcano v : volcanoesList) vs.add(v.save());
+        tag.put("volcanoList", vs);
+        tag.putBoolean("volcanoes", volcanoes);
         tag.put("flood", flood.save());
         tag.putFloat("windAngle", windAngle);
         tag.putFloat("windSpeed", windSpeed);
@@ -104,6 +117,11 @@ public class DisasterData extends SavedData {
         for (int i = 0; i < ss.size(); i++) d.sandstorms.add(Sandstorm.load(ss.getCompound(i)));
         ListTag ts = tag.getList("tsunamis", Tag.TAG_COMPOUND);
         for (int i = 0; i < ts.size(); i++) d.tsunamis.add(Tsunami.load(ts.getCompound(i)));
+        ListTag hs = tag.getList("hurricanes", Tag.TAG_COMPOUND);
+        for (int i = 0; i < hs.size(); i++) d.hurricanes.add(Hurricane.load(hs.getCompound(i)));
+        ListTag vs = tag.getList("volcanoList", Tag.TAG_COMPOUND);
+        for (int i = 0; i < vs.size(); i++) d.volcanoesList.add(Volcano.load(vs.getCompound(i)));
+        d.volcanoes = tag.getBoolean("volcanoes"); // worlds from before this option have none
         d.flood.load(tag.getCompound("flood"));
         d.windAngle = tag.getFloat("windAngle");
         d.windSpeed = tag.contains("windSpeed") ? tag.getFloat("windSpeed") : 0.12f;

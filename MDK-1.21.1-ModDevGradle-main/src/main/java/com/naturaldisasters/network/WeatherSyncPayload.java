@@ -14,7 +14,18 @@ public record WeatherSyncPayload(float temperature, float humidity, float pressu
                                  List<Storm> storms, List<Tornado> tornadoes,
                                  List<Zone> sandstorms, List<Zone> earthquakes,
                                  boolean southern, int ensoPhase, float ensoStrength,
-                                 List<Wave> tsunamis, int forcedWeather) implements CustomPacketPayload {
+                                 List<Wave> tsunamis, int forcedWeather, List<Cyclone> hurricanes,
+                                 List<Vent> volcanoes) implements CustomPacketPayload {
+
+    /** Volcano: centre, crater rim height, crater radius, phase (Volcano.Phase ordinal) and ticks in that phase. */
+    public record Vent(int x, int z, int rimY, int crater, int phase, int timer) {}
+
+    /** Hurricane: centre, motion, eye radius, outer radius, intensity (category = integer part, &lt;1 = tropical storm). */
+    public record Cyclone(int id, float x, float z, float vx, float vz, float eye, float radius, float intensity, boolean southern) {
+        public int category() {
+            return intensity < 1 ? 0 : Math.min(5, (int) intensity);
+        }
+    }
 
     /** Tsunami front: centre, travel direction, length, height, speed (blocks/tick) and sea surface Y. */
     public record Wave(float x, float z, float dirX, float dirZ, float width, float height, float speed, int seaY) {}
@@ -73,6 +84,27 @@ public record WeatherSyncPayload(float temperature, float humidity, float pressu
             buf.writeVarInt(w.seaY);
         }
         buf.writeByte(forcedWeather);
+        buf.writeVarInt(hurricanes.size());
+        for (Cyclone c : hurricanes) {
+            buf.writeVarInt(c.id);
+            buf.writeFloat(c.x);
+            buf.writeFloat(c.z);
+            buf.writeFloat(c.vx);
+            buf.writeFloat(c.vz);
+            buf.writeFloat(c.eye);
+            buf.writeFloat(c.radius);
+            buf.writeFloat(c.intensity);
+            buf.writeBoolean(c.southern);
+        }
+        buf.writeVarInt(volcanoes.size());
+        for (Vent v : volcanoes) {
+            buf.writeVarInt(v.x);
+            buf.writeVarInt(v.z);
+            buf.writeVarInt(v.rimY);
+            buf.writeVarInt(v.crater);
+            buf.writeByte(v.phase);
+            buf.writeVarInt(v.timer);
+        }
     }
 
     private static WeatherSyncPayload read(FriendlyByteBuf buf) {
@@ -99,8 +131,20 @@ public record WeatherSyncPayload(float temperature, float humidity, float pressu
             waves.add(new Wave(buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
                     buf.readFloat(), buf.readFloat(), buf.readVarInt()));
         }
+        int forced = buf.readByte();
+        n = buf.readVarInt();
+        List<Cyclone> cyclones = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            cyclones.add(new Cyclone(buf.readVarInt(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                    buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readBoolean()));
+        }
+        n = buf.readVarInt();
+        List<Vent> vents = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            vents.add(new Vent(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readByte(), buf.readVarInt()));
+        }
         return new WeatherSyncPayload(temp, hum, pres, wa, ws, flood, storms, tornadoes, sand, quakes,
-                south, enso, ensoStrength, waves, buf.readByte());
+                south, enso, ensoStrength, waves, forced, cyclones, vents);
     }
 
     private static void writeZones(FriendlyByteBuf buf, List<Zone> zones) {

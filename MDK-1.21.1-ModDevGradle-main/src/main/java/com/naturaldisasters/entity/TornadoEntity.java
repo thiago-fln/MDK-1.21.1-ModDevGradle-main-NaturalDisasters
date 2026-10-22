@@ -70,6 +70,8 @@ public class TornadoEntity extends Entity {
     protected double heading;
     protected double speed = 0.13;
     protected int stormId = -1;
+    /** Blocks lifted during the current tick (capped by maxLiftPerTick to protect the network). */
+    private int liftedThisTick;
     /** Blocks currently held in the air by this tornado, oldest first. */
     protected final ArrayDeque<FallingBlockEntity> debris = new ArrayDeque<>();
 
@@ -146,19 +148,24 @@ public class TornadoEntity extends Entity {
 
     // ---- shape hooks overridden by variants (used by physics, particles and the renderer)
 
-    /** Width multiplier of this variant relative to a classic tornado of the same category. */
+    /** Funnel shape of this tornado (firenadoes use the shape of the type they were born from). */
+    public TornadoShapes.Shape shape() {
+        return TornadoShapes.of(getVariant());
+    }
+
+    /** Width multiplier relative to a classic tornado of the same category. */
     public float coreMultiplier() {
-        return 1f;
+        return shape().core();
     }
 
     /** Funnel width profile: multiplier of the core radius at height fraction t. */
     public float radiusProfile(double t) {
-        return (float) (0.55 + 2.8 * Math.pow(t, 2.3));
+        return shape().profile(t);
     }
 
     /** How strongly the column bends and snakes. */
     public float swayFactor() {
-        return 1f;
+        return shape().sway();
     }
 
     /** Heading of the ground motion in radians (synced so the funnel can lean back against it). */
@@ -248,6 +255,7 @@ public class TornadoEntity extends Entity {
 
     protected void serverTick(ServerLevel level) {
         life++;
+        liftedThisTick = 0;
         float grow = Math.min(1f, life / 120f);
         float decay = Math.min(1f, (maxLife - life) / 200f);
         setScale(Math.max(0f, Math.min(grow, decay)));
@@ -420,7 +428,7 @@ public class TornadoEntity extends Entity {
     protected void tryDamageBlock(ServerLevel level, BlockPos pos, float power) {
         BlockState state = level.getBlockState(pos);
         if (state.isAir() || state.liquid()) return;
-        if (state.getDestroySpeed(level, pos) < 0) return;
+        if (state.getDestroySpeed(level, pos) < 0 || state.is(com.naturaldisasters.registry.ModTags.DISASTER_PROOF)) return;
         float resistance = state.getBlock().getExplosionResistance();
         if (state.hasBlockEntity()) {
             if (getCategory() >= 4 && resistance <= power && random.nextFloat() < 0.25f) level.destroyBlock(pos, true);
@@ -533,10 +541,11 @@ public class TornadoEntity extends Entity {
     /** Rips a block out as a physical falling block that gets carried by the vortex. */
     protected void liftBlock(ServerLevel level, BlockPos pos, BlockState state) {
         int max = Config.MAX_SUSPENDED_BLOCKS.get();
-        if (max <= 0) {
+        if (max <= 0 || !Config.LIFT_BLOCKS.get() || liftedThisTick >= Config.MAX_LIFT_PER_TICK.get()) {
             level.destroyBlock(pos, Config.DEBRIS_DROPS.get());
             return;
         }
+        liftedThisTick++;
         while (debris.size() >= max) evictOldestDebris(level);
         FallingBlockEntity fbe = FallingBlockEntity.fall(level, pos, state);
         fbe.dropItem = Config.DEBRIS_DROPS.get();
@@ -615,7 +624,8 @@ public class TornadoEntity extends Entity {
         next.speed = speed;
         next.stormId = stormId;
         next.debris.addAll(debris);
-        next.onCreated(random);
+        if (next instanceof FirenadoEntity fire) fire.setBaseShape(getVariant(), random);
+        else next.onCreated(random);
         level.addFreshEntity(next);
         WeatherEngine.onTornadoReplaced(level, this, next);
         debris.clear();

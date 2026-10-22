@@ -122,7 +122,7 @@ public class VortexParticle extends TextureSheetParticle {
         double height = owner.getFunnelTopY() - owner.getY();
         double cx = owner.getX(), cz = owner.getZ();
         float r;
-        if (subVortex >= 0 && owner instanceof MultivortexEntity m) {
+        if (subVortex >= 0 && owner instanceof MultivortexEntity m && subVortex < m.getSubVortexCount()) {
             float a = m.getSubVortexAngle(subVortex, time);
             cx += Mth.cos(a) * m.getSubOrbitRadius();
             cz += Mth.sin(a) * m.getSubOrbitRadius();

@@ -5,8 +5,14 @@ import com.naturaldisasters.ClientConfig;
 import com.naturaldisasters.NaturalDisasters;
 import com.naturaldisasters.client.particle.ParticleSprites;
 import com.naturaldisasters.client.particle.WindParticle;
+import com.naturaldisasters.client.render.RotorRenderer;
 import com.naturaldisasters.client.render.TornadoRenderer;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.naturaldisasters.client.screen.RadarScreen;
+import com.naturaldisasters.client.screen.SettingsScreen;
+import net.minecraft.client.KeyMapping;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import org.lwjgl.glfw.GLFW;
 import com.naturaldisasters.registry.ModRegistry;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ParticleProvider;
@@ -24,9 +30,9 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
-import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 
 import java.util.function.Consumer;
@@ -35,7 +41,16 @@ import java.util.function.Consumer;
 @EventBusSubscriber(modid = NaturalDisasters.MODID, value = Dist.CLIENT)
 public class NaturalDisastersClient {
     public NaturalDisastersClient(ModContainer container) {
-        container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+        container.registerExtensionPoint(IConfigScreenFactory.class, (mod, parent) -> new SettingsScreen(parent));
+    }
+
+    /** Opens the in-game settings screen (graphics + realism). */
+    public static final KeyMapping OPEN_SETTINGS = new KeyMapping("key.naturaldisasters.settings",
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_N, "key.categories.naturaldisasters");
+
+    @SubscribeEvent
+    static void onRegisterKeys(RegisterKeyMappingsEvent event) {
+        event.register(OPEN_SETTINGS);
     }
 
     /** Overworld sky effects whose vanilla clouds are skipped when the mod's own clouds replace them. */
@@ -60,7 +75,7 @@ public class NaturalDisastersClient {
             g = (int) (g * 0.6f + 0xB2 * 0.4f);
             b = (int) (b * 0.6f + 0xBF * 0.4f);
             return (r << 16) | (g << 8) | b;
-        }, ModRegistry.FLOOD_BLOCK.get());
+        }, ModRegistry.FLOOD_BLOCK.get(), ModRegistry.FLOOD_FILLER.get());
     }
 
     @SubscribeEvent
@@ -73,6 +88,15 @@ public class NaturalDisastersClient {
         event.registerEntityRenderer(ModRegistry.WEDGE.get(), TornadoRenderer::new);
         event.registerEntityRenderer(ModRegistry.LANDSPOUT.get(), TornadoRenderer::new);
         event.registerEntityRenderer(ModRegistry.EL_RENO.get(), TornadoRenderer::new);
+        event.registerBlockEntityRenderer(ModRegistry.SIREN_BE.get(), RotorRenderer.Siren::new);
+        event.registerBlockEntityRenderer(ModRegistry.ANEMOMETER_BE.get(), RotorRenderer.Anemometer::new);
+    }
+
+    /** Moving parts drawn by {@link RotorRenderer}: baked on their own, not tied to any block state. */
+    @SubscribeEvent
+    static void onRegisterModels(ModelEvent.RegisterAdditional event) {
+        event.register(RotorRenderer.SIREN_HORN);
+        event.register(RotorRenderer.ANEMOMETER_CUPS);
     }
 
     @SubscribeEvent

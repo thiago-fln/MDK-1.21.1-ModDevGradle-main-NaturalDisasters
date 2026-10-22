@@ -3,6 +3,7 @@ package com.naturaldisasters.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.naturaldisasters.NaturalDisasters;
+import com.naturaldisasters.ClientConfig;
 import com.naturaldisasters.client.IrisCompat;
 import com.naturaldisasters.entity.MultivortexEntity;
 import com.naturaldisasters.entity.TornadoEntity;
@@ -28,10 +29,15 @@ import java.util.List;
  */
 public class TornadoRenderer extends EntityRenderer<TornadoEntity> {
     public static final ResourceLocation TEXTURE = NaturalDisasters.id("textures/entity/tornado_funnel.png");
-    private static final int SEG_V = 32, SEG_A = 24;
+    /** Funnel mesh resolution (vertical rings, segments around, shells) per detail level 1-3. */
+    private static final int[][] DETAIL = {{14, 12, 2}, {22, 18, 3}, {32, 24, 3}, {56, 40, 4}};
     private static final float[] SHELL_RADIUS = {0.72f, 1.0f, 1.28f};
     private static final float[] SHELL_ALPHA = {0.55f, 0.38f, 0.16f};
     private static final float[] SHELL_SPIN = {1.5f, 1.0f, 0.6f};
+    /** Cinematic shells: a dense core wrapped in progressively thinner, slower vapour layers. */
+    private static final float[] CINE_RADIUS = {0.62f, 0.86f, 1.06f, 1.32f};
+    private static final float[] CINE_ALPHA = {0.62f, 0.42f, 0.26f, 0.11f};
+    private static final float[] CINE_SPIN = {1.8f, 1.25f, 0.85f, 0.55f};
     private static final int SKY_LIGHT = LightTexture.pack(0, 15);
 
     private static final List<TornadoEntity> QUEUE = new ArrayList<>();
@@ -64,7 +70,9 @@ public class TornadoRenderer extends EntityRenderer<TornadoEntity> {
         if (IrisCompat.shaderPackActive()) {
             // shader packs light and shadow entities properly, so draw the funnel in the normal entity pass
             double y = Mth.lerp(partialTicks, e.yo, e.getY());
-            draw(e, ps.last(), buffers.getBuffer(RenderType.entityTranslucent(TEXTURE)), partialTicks, y);
+            Vec3 cam = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            Vec3 rel = cam.subtract(Mth.lerp(partialTicks, e.xo, e.getX()), y, Mth.lerp(partialTicks, e.zo, e.getZ()));
+            draw(e, ps.last(), buffers.getBuffer(RenderType.entityTranslucent(TEXTURE)), partialTicks, y, rel);
         }
     }
 
@@ -78,13 +86,18 @@ public class TornadoRenderer extends EntityRenderer<TornadoEntity> {
             double z = Mth.lerp(partialTicks, e.zo, e.getZ());
             ps.pushPose();
             ps.translate(x - cam.x, y - cam.y, z - cam.z);
-            draw(e, ps.last(), vc, partialTicks, y);
+            draw(e, ps.last(), vc, partialTicks, y, cam.subtract(x, y, z));
             ps.popPose();
         }
     }
 
     public static List<TornadoEntity> queued() {
         return QUEUE;
+    }
+
+    /** Funnel detail 4 (the Ultra preset): soft volumetric funnels and full supercell surroundings. */
+    public static boolean cinematic() {
+        return ClientConfig.FUNNEL_DETAIL.get() >= 4;
     }
 
     public static void clearQueue() {
@@ -103,7 +116,7 @@ public class TornadoRenderer extends EntityRenderer<TornadoEntity> {
         };
     }
 
-    private static void draw(TornadoEntity e, PoseStack.Pose pose, VertexConsumer vc, float partialTicks, double y) {
+    private static void draw(TornadoEntity e, PoseStack.Pose pose, VertexConsumer vc, float partialTicks, double y, Vec3 camRel) {
         float scale = e.getScale();
         float time = e.level().getGameTime() + partialTicks;
         float height = (float) (e.getFunnelTopY() - y);
@@ -112,20 +125,21 @@ public class TornadoRenderer extends EntityRenderer<TornadoEntity> {
         Palette pal = palette(variant);
         float fade = Math.min(1f, scale * 1.5f) * pal.alpha;
 
-        if (e instanceof MultivortexEntity m) {
-            drawFunnel(vc, pose, e, core * 0.9f, height, time, pal, fade * 0.6f, 0, 0, 1f, false);
+        if (e instanceof MultivortexEntity m && m.getSubVortexCount() > 0) {
+            drawFunnel(vc, pose, e, core * 0.9f, height, time, pal, fade * 0.6f, 0, 0, 1f, false, camRel);
             float orbit = m.getSubOrbitRadius();
             for (int i = 0; i < m.getSubVortexCount(); i++) {
                 float a = m.getSubVortexAngle(i, time);
                 drawFunnel(vc, pose, e, m.getSubVortexCore(), height * 0.55f, time * 1.4f, pal, fade * 0.95f,
-                        Mth.cos(a) * orbit, Mth.sin(a) * orbit, 0.55f, true);
+                        Mth.cos(a) * orbit, Mth.sin(a) * orbit, 0.55f, true, camRel);
             }
         } else {
-            drawFunnel(vc, pose, e, core, height, time, pal, fade, 0, 0, 1f, false);
+            drawFunnel(vc, pose, e, core, height, time, pal, fade, 0, 0, 1f, false, camRel);
         }
 
         // debris / spray cloud wrapping the base (landspouts and ropes kick up much less)
         float debrisMul = variant == TornadoVariant.ROPE || variant == TornadoVariant.LANDSPOUT ? 0.5f : 1f;
+        if (cinematic()) debrisMul *= 0.45f; // the billowing puff sheath does most of the work there
         float spinU = -time * e.getSpinSpeed() * e.spinDirection() * 0.4f;
         FunnelMesh.cylinder(vc, pose, 0, -0.5f, 0, core * 0.9f, core * 1.35f, core * 1.75f,
                 pal.dr, pal.dg, pal.db, 0.32f * fade * debrisMul, 0f, spinU, time * 0.01f, SKY_LIGHT);
@@ -151,30 +165,38 @@ public class TornadoRenderer extends EntityRenderer<TornadoEntity> {
 
     private static void drawFunnel(VertexConsumer vc, PoseStack.Pose pose, TornadoEntity e, float coreR, float height,
                                    float time, Palette pal, float alphaMul, float baseX, float baseZ, float swayMul,
-                                   boolean defaultProfile) {
+                                   boolean defaultProfile, Vec3 camRel) {
         float coreScale = coreR / Math.max(0.01f, e.getCoreRadius());
+        boolean cine = cinematic();
+        int[] detail = DETAIL[Mth.clamp(ClientConfig.FUNNEL_DETAIL.get(), 1, 4) - 1];
+        final int SEG_V = detail[0], SEG_A = detail[1], shells = detail[2];
+        float[] shellRadius = cine ? CINE_RADIUS : SHELL_RADIUS, shellAlpha = cine ? CINE_ALPHA : SHELL_ALPHA,
+                shellSpin = cine ? CINE_SPIN : SHELL_SPIN;
+        // cinematic: dust colour soaks the lower funnel, and the top darkens into the cloud base
+        float sheathTop = cine && !pal.glowingCore && e.getVariant() != TornadoVariant.WATERSPOUT
+                ? 0.12f + 0.06f * Math.min(5f, e.getIntensity()) : 0f;
         float dir = e.spinDirection();
         // horizontal component of the sun direction (+x = east): the sunlit side of the funnel is brighter
         float sunX = -Mth.sin(e.level().getSunAngle(Mth.frac(time)));
         // weak tornadoes: the condensation funnel often doesn't reach the ground, only the debris whirl does
         float gap = defaultProfile ? 0f : Math.max(0f, (3f - e.getIntensity()) / 3f) * 0.22f;
-        for (int s = 0; s < SHELL_RADIUS.length; s++) {
-            float spin = time * e.getSpinSpeed() * dir * SHELL_SPIN[s];
+        for (int s = 0; s < shells; s++) {
+            float spin = time * e.getSpinSpeed() * dir * shellSpin[s];
             float uScroll = -spin / Mth.TWO_PI * 2f;
             float vScroll = -time * 0.012f * (s + 1);
             boolean glow = pal.glowingCore && s == 0;
             int light = glow ? LightTexture.FULL_BRIGHT : SKY_LIGHT;
             for (int i = 0; i < SEG_V; i++) {
                 double t0 = i / (double) SEG_V, t1 = (i + 1) / (double) SEG_V;
-                float r0 = (defaultProfile ? TornadoEntity.funnelRadius(coreR, t0) : e.funnelRadius(t0) * coreScale) * SHELL_RADIUS[s];
-                float r1 = (defaultProfile ? TornadoEntity.funnelRadius(coreR, t1) : e.funnelRadius(t1) * coreScale) * SHELL_RADIUS[s];
+                float r0 = (defaultProfile ? TornadoEntity.funnelRadius(coreR, t0) : e.funnelRadius(t0) * coreScale) * shellRadius[s];
+                float r1 = (defaultProfile ? TornadoEntity.funnelRadius(coreR, t1) : e.funnelRadius(t1) * coreScale) * shellRadius[s];
                 Vec3 o0 = e.funnelOffset(t0, time).scale(swayMul), o1 = e.funnelOffset(t1, time).scale(swayMul);
                 float y0 = (float) (t0 * height), y1 = (float) (t1 * height);
-                float a0 = Math.min(1f, SHELL_ALPHA[s] * alphaMul * heightAlpha(t0) * gapAlpha(t0, gap));
-                float a1 = Math.min(1f, SHELL_ALPHA[s] * alphaMul * heightAlpha(t1) * gapAlpha(t1, gap));
+                float a0 = Math.min(1f, shellAlpha[s] * alphaMul * heightAlpha(t0) * gapAlpha(t0, gap));
+                float a1 = Math.min(1f, shellAlpha[s] * alphaMul * heightAlpha(t1) * gapAlpha(t1, gap));
                 if (a0 <= 0.003f && a1 <= 0.003f) continue;
-                float cr0 = Mth.lerp((float) t0, pal.br, pal.tr), cg0 = Mth.lerp((float) t0, pal.bg, pal.tg), cb0 = Mth.lerp((float) t0, pal.bb, pal.tb);
-                float cr1 = Mth.lerp((float) t1, pal.br, pal.tr), cg1 = Mth.lerp((float) t1, pal.bg, pal.tg), cb1 = Mth.lerp((float) t1, pal.bb, pal.tb);
+                float[] col0 = colour(pal, (float) t0, sheathTop, cine), col1 = colour(pal, (float) t1, sheathTop, cine);
+                float cr0 = col0[0], cg0 = col0[1], cb0 = col0[2], cr1 = col1[0], cg1 = col1[1], cb1 = col1[2];
                 float v0 = (float) t0 * 4 + vScroll, v1 = (float) t1 * 4 + vScroll;
                 float x0 = baseX + (float) o0.x, z0 = baseZ + (float) o0.z;
                 float x1 = baseX + (float) o1.x, z1 = baseZ + (float) o1.z;
@@ -186,13 +208,54 @@ public class TornadoRenderer extends EntityRenderer<TornadoEntity> {
                     float r00 = r0 * turbulence(ang0, t0, time, dir), r01 = r0 * turbulence(ang1, t0, time, dir);
                     float r11 = r1 * turbulence(ang1, t1, time, dir), r10 = r1 * turbulence(ang0, t1, time, dir);
                     float l0 = 0.84f + 0.16f * c0 * sunX, l1 = 0.84f + 0.16f * c1 * sunX;
-                    FunnelMesh.vertex(vc, pose, x0 + c0 * r00, y0, z0 + s0 * r00, cr0 * l0, cg0 * l0, cb0 * l0, a0, u0, v0, light, c0, 0, s0);
-                    FunnelMesh.vertex(vc, pose, x0 + c1 * r01, y0, z0 + s1 * r01, cr0 * l1, cg0 * l1, cb0 * l1, a0, u1, v0, light, c1, 0, s1);
-                    FunnelMesh.vertex(vc, pose, x1 + c1 * r11, y1, z1 + s1 * r11, cr1 * l1, cg1 * l1, cb1 * l1, a1, u1, v1, light, c1, 0, s1);
-                    FunnelMesh.vertex(vc, pose, x1 + c0 * r10, y1, z1 + s0 * r10, cr1 * l0, cg1 * l0, cb1 * l0, a1, u0, v1, light, c0, 0, s0);
+                    float e00 = 1, e01 = 1, e11 = 1, e10 = 1;
+                    if (cine) {
+                        // stronger sun/shadow side and soft edges: a column of vapour is thin at its silhouette
+                        // and dense where you look through its middle, so it never shows a hard outline
+                        l0 = 0.68f + 0.32f * c0 * sunX;
+                        l1 = 0.68f + 0.32f * c1 * sunX;
+                        e00 = edge(camRel, x0 + c0 * r00, y0, z0 + s0 * r00, c0, s0);
+                        e01 = edge(camRel, x0 + c1 * r01, y0, z0 + s1 * r01, c1, s1);
+                        e11 = edge(camRel, x1 + c1 * r11, y1, z1 + s1 * r11, c1, s1);
+                        e10 = edge(camRel, x1 + c0 * r10, y1, z1 + s0 * r10, c0, s0);
+                    }
+                    FunnelMesh.vertex(vc, pose, x0 + c0 * r00, y0, z0 + s0 * r00, cr0 * l0, cg0 * l0, cb0 * l0, a0 * e00, u0, v0, light, c0, 0, s0);
+                    FunnelMesh.vertex(vc, pose, x0 + c1 * r01, y0, z0 + s1 * r01, cr0 * l1, cg0 * l1, cb0 * l1, a0 * e01, u1, v0, light, c1, 0, s1);
+                    FunnelMesh.vertex(vc, pose, x1 + c1 * r11, y1, z1 + s1 * r11, cr1 * l1, cg1 * l1, cb1 * l1, a1 * e11, u1, v1, light, c1, 0, s1);
+                    FunnelMesh.vertex(vc, pose, x1 + c0 * r10, y1, z1 + s0 * r10, cr1 * l0, cg1 * l0, cb1 * l0, a1 * e10, u0, v1, light, c0, 0, s0);
                 }
             }
         }
+    }
+
+    /** Funnel colour at height t: palette gradient, plus (cinematic) a dusty sheath low down and a dark cloud-base top. */
+    private static float[] colour(Palette pal, float t, float sheathTop, boolean cine) {
+        float r = Mth.lerp(t, pal.br, pal.tr), g = Mth.lerp(t, pal.bg, pal.tg), b = Mth.lerp(t, pal.bb, pal.tb);
+        if (cine) {
+            if (sheathTop > 0 && t < sheathTop) {
+                float k = 1f - t / sheathTop;
+                k = k * k * (3 - 2 * k) * 0.75f;
+                r = Mth.lerp(k, r, pal.dr * 0.8f);
+                g = Mth.lerp(k, g, pal.dg * 0.8f);
+                b = Mth.lerp(k, b, pal.db * 0.8f);
+            }
+            // palest in the middle, where light scatters through the vapour; darkening into the cloud base on top
+            float mid = 1f + 0.12f * Mth.sin(Mth.clamp(t, 0f, 1f) * Mth.PI);
+            float top = 1f - 0.35f * Mth.clamp((t - 0.8f) / 0.2f, 0f, 1f);
+            r *= mid * top;
+            g *= mid * top;
+            b *= mid * top;
+        }
+        return new float[]{Math.min(1f, r), Math.min(1f, g), Math.min(1f, b)};
+    }
+
+    /** Alpha factor for soft silhouettes: 1 facing the camera, fading towards grazing angles. */
+    private static float edge(Vec3 camRel, float x, float y, float z, float nx, float nz) {
+        double vx = camRel.x - x, vy = camRel.y - y, vz = camRel.z - z;
+        double len = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        if (len < 1e-3) return 1f;
+        float facing = (float) Math.abs((vx * nx + vz * nz) / len);
+        return 0.12f + 0.88f * (float) Math.sqrt(facing);
     }
 
     private static float turbulence(float angle, double t, float time, float dir) {

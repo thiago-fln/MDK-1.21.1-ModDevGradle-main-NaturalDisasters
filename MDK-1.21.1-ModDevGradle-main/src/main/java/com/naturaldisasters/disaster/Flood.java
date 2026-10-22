@@ -236,7 +236,9 @@ public class Flood {
                 for (int dz = -1; dz <= 1; dz++) {
                     BlockPos pos = new BlockPos(cx + dx, y, cz + dz);
                     BlockState current = world.getBlockState(pos);
-                    if (!(current.getBlock() instanceof AbstractFloodBlock) && !current.isAir()) continue;
+                    boolean plant = !current.isAir() && !(current.getBlock() instanceof AbstractFloodBlock) && current.canBeReplaced()
+                            && current.getFluidState().isEmpty() && current.getCollisionShape(world, pos).isEmpty();
+                    if (!(current.getBlock() instanceof AbstractFloodBlock) && !current.isAir() && !plant) continue;
                     BlockState want;
                     if (h == 0) {
                         want = Blocks.AIR.defaultBlockState();
@@ -250,7 +252,9 @@ public class Flood {
                     } else {
                         want = filler.setValue(AbstractFloodBlock.LEVEL, h);
                     }
-                    if (current != want) world.setBlock(pos, want, Block.UPDATE_CLIENTS);
+                    if (plant && h == 0) continue; // above the water: leave the plant alone
+                    // drowning a plant needs neighbour updates so the top half of tall grass/flowers breaks too
+                    if (current != want) world.setBlock(pos, want, plant ? Block.UPDATE_ALL : Block.UPDATE_CLIENTS);
                 }
             }
         }

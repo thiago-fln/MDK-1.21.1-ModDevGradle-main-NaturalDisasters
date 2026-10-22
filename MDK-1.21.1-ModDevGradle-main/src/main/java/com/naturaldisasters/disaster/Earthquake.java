@@ -87,13 +87,18 @@ public class Earthquake {
         return q;
     }
 
+    /** Strong quakes are felt further away (at least the configured shake radius). */
+    public int feltRadius() {
+        return Math.max(Config.SHAKE_RADIUS.get(), (int) (magnitude * 45));
+    }
+
     /** @return false once the quake has finished. */
     public boolean tick(ServerLevel level) {
         age++;
         RandomSource r = level.random;
         float envelope = Math.min(1f, age / 40f) * Math.min(1f, (duration - age) / 60f);
         envelope = Math.max(0f, envelope);
-        int radius = Config.SHAKE_RADIUS.get();
+        int radius = feltRadius();
 
         if (age % 5 == 0) {
             for (ServerPlayer p : level.players()) {
@@ -146,7 +151,7 @@ public class Earthquake {
                 BlockPos p = new BlockPos(x, y, z);
                 BlockState s = level.getBlockState(p);
                 if (s.isAir() || !s.getFluidState().isEmpty()) continue;
-                if (s.getDestroySpeed(level, p) < 0 || s.hasBlockEntity()) break;
+                if (s.getDestroySpeed(level, p) < 0 || s.hasBlockEntity() || s.is(com.naturaldisasters.registry.ModTags.DISASTER_PROOF)) break;
                 level.setBlock(p, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
             }
             if (!surface.isAir()) {
@@ -180,7 +185,8 @@ public class Earthquake {
         for (int k = 0; k < blocks; k++) {
             BlockPos q = ceiling.above(k);
             BlockState s = level.getBlockState(q);
-            if (s.isAir() || !s.getFluidState().isEmpty() || s.hasBlockEntity() || s.getDestroySpeed(level, q) < 0) break;
+            if (s.isAir() || !s.getFluidState().isEmpty() || s.hasBlockEntity() || s.getDestroySpeed(level, q) < 0
+                    || s.is(com.naturaldisasters.registry.ModTags.DISASTER_PROOF)) break;
             FallingBlockEntity fbe = FallingBlockEntity.fall(level, q, s);
             fbe.setHurtsEntities(2f, 40);
         }

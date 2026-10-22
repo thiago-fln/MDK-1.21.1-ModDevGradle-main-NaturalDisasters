@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "wind=0": {"model": "naturaldisasters:block/anemometer"},
+    "wind=1": {"model": "naturaldisasters:block/anemometer"},
+    "wind=2": {"model": "naturaldisasters:block/anemometer"},
+    "wind=3": {"model": "naturaldisasters:block/anemometer"},
+    "wind=4": {"model": "naturaldisasters:block/anemometer"},
+    "wind=5": {"model": "naturaldisasters:block/anemometer"},
+    "wind=6": {"model": "naturaldisasters:block/anemometer"},
+    "wind=7": {"model": "naturaldisasters:block/anemometer"},
+    "wind=8": {"model": "naturaldisasters:block/anemometer"},
+    "wind=9": {"model": "naturaldisasters:block/anemometer"},
+    "wind=10": {"model": "naturaldisasters:block/anemometer"},
+    "wind=11": {"model": "naturaldisasters:block/anemometer"},
+    "wind=12": {"model": "naturaldisasters:block/anemometer"},
+    "wind=13": {"model": "naturaldisasters:block/anemometer"},
+    "wind=14": {"model": "naturaldisasters:block/anemometer"},
+    "wind=15": {"model": "naturaldisasters:block/anemometer"}
+  }
+}

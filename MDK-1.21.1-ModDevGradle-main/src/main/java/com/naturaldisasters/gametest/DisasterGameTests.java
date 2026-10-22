@@ -52,6 +52,9 @@ public class DisasterGameTests {
     private static void cleanup(GameTestHelper helper) {
         for (TornadoEntity t : tornadoesNear(helper, 200)) t.discard();
         DisasterData data = DisasterData.get(helper.getLevel());
+        // natural volcanoes would be built on top of other tests' areas
+        data.volcanoes = false;
+        data.volcanoesList.removeIf(v -> v.region != -1);
         data.storms.clear();
         data.earthquakes.clear();
         data.tornadoes.clear();
@@ -326,6 +329,180 @@ public class DisasterGameTests {
         });
     }
 
+    @GameTest(template = "empty", skyAccess = true, batch = "no_lift", timeoutTicks = 200)
+    public static void lightRealismBreaksBlocksWithoutFlyingDebris(GameTestHelper helper) {
+        cleanup(helper);
+        floor(helper, Blocks.DIRT, 6);
+        var lift = com.naturaldisasters.settings.ServerSettings.get("liftBlocks");
+        double before = lift.get();
+        lift.set(0); // the "Light" realism preset
+        TornadoEntity t = spawn(helper, TornadoVariant.CLASSIC, 5.5f);
+        t.skipFormation();
+        helper.runAfterDelay(80, () -> {
+            int flying = t.getSuspendedBlockCount(); // blocks this tornado lifted into the air
+            int dirtLeft = 0;
+            for (int x = -6; x <= 6; x++) {
+                for (int z = -6; z <= 6; z++) if (helper.getBlockState(CENTER.offset(x, 0, z)).is(Blocks.DIRT)) dirtLeft++;
+            }
+            lift.set(before);
+            cleanup(helper);
+            helper.assertTrue(flying == 0, flying + " blocks were lifted with flying blocks disabled");
+            helper.assertTrue(dirtLeft < 169, "no blocks were broken");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", skyAccess = true, batch = "fire_shapes", timeoutTicks = 200)
+    public static void firenadoKeepsItsShape(GameTestHelper helper) {
+        cleanup(helper);
+        ServerLevel level = helper.getLevel();
+        var fireClassic = (com.naturaldisasters.entity.FirenadoEntity) spawn(helper, TornadoVariant.FIRENADO, 3f);
+        fireClassic.setBaseShape(TornadoVariant.CLASSIC, level.random);
+        var fireWedge = (com.naturaldisasters.entity.FirenadoEntity) spawn(helper, TornadoVariant.FIRENADO, 3f);
+        fireWedge.setBaseShape(TornadoVariant.WEDGE, level.random);
+        var fireMulti = (com.naturaldisasters.entity.FirenadoEntity) spawn(helper, TornadoVariant.FIRENADO, 4f);
+        fireMulti.setBaseShape(TornadoVariant.MULTIVORTEX, level.random);
+        fireClassic.skipFormation();
+        fireWedge.skipFormation();
+        fireMulti.skipFormation();
+        // a wedge crossing lava turns into a wedge-shaped firenado
+        floor(helper, Blocks.LAVA, 7);
+        TornadoEntity wedge = spawn(helper, TornadoVariant.WEDGE, 3f);
+        helper.succeedWhen(() -> {
+            boolean converted = tornadoesNear(helper, 40).stream().anyMatch(e -> e != fireWedge
+                    && e instanceof com.naturaldisasters.entity.FirenadoEntity f && f.getBaseShape() == TornadoVariant.WEDGE);
+            helper.assertTrue(converted, "wedge over lava did not become a wedge firenado");
+            helper.assertTrue(fireWedge.getCoreRadius() > fireClassic.getCoreRadius() * 1.5f, "wedge firenado is not wider");
+            helper.assertTrue(fireClassic.getSubVortexCount() == 0, "classic firenado has sub-vortices");
+            helper.assertTrue(fireMulti.getSubVortexCount() >= 2, "multivortex firenado has no sub-vortices");
+            cleanup(helper);
+        });
+    }
+
+    @GameTest(template = "empty", skyAccess = true, batch = "flood_plants", timeoutTicks = 200)
+    public static void floodCoversPlants(GameTestHelper helper) {
+        cleanup(helper);
+        floor(helper, Blocks.GRASS_BLOCK, 7);
+        for (int x = -4; x <= 4; x++) {
+            for (int z = -4; z <= 4; z++) helper.setBlock(CENTER.offset(x, 1, z), Blocks.SHORT_GRASS);
+        }
+        ServerLevel level = helper.getLevel();
+        DisasterData data = DisasterData.get(level);
+        data.flood.floods.clear();
+        data.flood.startFlood(level, data.newId(), helper.absolutePos(CENTER.above()), 3, 3, 200);
+        helper.runAfterDelay(60, () -> {
+            int dry = 0;
+            for (int x = -1; x <= 1; x++) {
+                for (int z = -1; z <= 1; z++) {
+                    if (!(helper.getBlockState(CENTER.offset(x, 1, z)).getBlock() instanceof com.naturaldisasters.block.AbstractFloodBlock)) dry++;
+                }
+            }
+            data.flood.drainAll();
+            helper.assertTrue(dry == 0, dry + " grass cells in the centre unit stayed dry");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", skyAccess = true, batch = "hurricane", timeoutTicks = 200)
+    public static void hurricaneWindPushesAndWeakensOverLand(GameTestHelper helper) {
+        cleanup(helper);
+        ServerLevel level = helper.getLevel();
+        DisasterData data = DisasterData.get(level);
+        data.hurricanes.clear();
+        // wind field: calm eye, strongest at the eyewall, nothing outside, counter-clockwise in the north
+        double[] eye = com.naturaldisasters.disaster.Hurricane.windAt(0, 0, 25, 300, false, 5, 0);
+        double[] wall = com.naturaldisasters.disaster.Hurricane.windAt(0, 0, 25, 300, false, 35, 0);
+        double[] outside = com.naturaldisasters.disaster.Hurricane.windAt(0, 0, 25, 300, false, 400, 0);
+        double[] south = com.naturaldisasters.disaster.Hurricane.windAt(0, 0, 25, 300, true, 35, 0);
+        helper.assertTrue(eye[2] < 0.1 && wall[2] > 0.9 && outside[2] == 0, "bad wind profile");
+        helper.assertTrue(wall[1] > 0 && south[1] < 0, "rotation should depend on the hemisphere");
+
+        floor(helper, Blocks.STONE, 7);
+        BlockPos abs = helper.absolutePos(CENTER);
+        // eyewall right over the test area, on land
+        var h = com.naturaldisasters.disaster.Hurricane.create(data.newId(), abs.getX() - 35, abs.getZ(), 4.5f, false, 0, level.random);
+        h.intensity = 4.5f;
+        h.eyeRadius = 25;
+        h.vx = h.vz = 0;
+        data.hurricanes.add(h);
+        var item = helper.spawnItem(net.minecraft.world.item.Items.DIRT, CENTER.above());
+        double startZ = item.getZ(), startX = item.getX();
+        // the wind is only simulated around players; there are none here, so apply it around the test area
+        helper.onEachTick(() -> h.pushEntities(level, new net.minecraft.world.phys.AABB(abs).inflate(16)));
+        helper.runAfterDelay(60, () -> {
+            double moved = Math.hypot(item.getX() - startX, item.getZ() - startZ);
+            float intensity = h.intensity;
+            data.hurricanes.clear();
+            helper.assertTrue(moved > 2, "hurricane wind did not move the item (" + moved + ")");
+            helper.assertTrue(intensity < 4.5f, "hurricane did not weaken over land");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", skyAccess = true, batch = "volcano", timeoutTicks = 3000)
+    public static void volcanoFormsEruptsAndCools(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        DisasterData data = DisasterData.get(level);
+        BlockPos abs = helper.absolutePos(CENTER);
+        // keep the whole cone loaded (the test server only loads the test structure itself)
+        java.util.List<net.minecraft.world.level.ChunkPos> forced = new java.util.ArrayList<>();
+        for (int cx = -2; cx <= 2; cx++) {
+            for (int cz = -2; cz <= 2; cz++) {
+                var cp = new net.minecraft.world.level.ChunkPos((abs.getX() >> 4) + cx, (abs.getZ() >> 4) + cz);
+                level.setChunkForced(cp.x, cp.z, true);
+                forced.add(cp);
+            }
+        }
+        var v = com.naturaldisasters.disaster.Volcano.plan(data.newId(), abs.getX(), abs.getZ(), level.random);
+        v.height = 20;
+        v.radius = 27;
+        v.craterRadius = 4;
+        v.craterDepth = 4;
+        data.volcanoesList.add(v);
+        int[] stage = {0};
+        helper.onEachTick(() -> {
+            switch (stage[0]) {
+                case 0 -> {
+                    if (v.phase == com.naturaldisasters.disaster.Volcano.Phase.DORMANT) {
+                        helper.assertTrue(!level.getBlockState(new BlockPos(v.x + v.craterRadius + 2, v.rimY() - 2, v.z)).isAir(),
+                                "the cone was not built");
+                        v.startEruption(level);
+                        v.timer = com.naturaldisasters.disaster.Volcano.TREMOR_TICKS - 1; // skip ahead
+                        stage[0] = 1;
+                    }
+                }
+                case 1 -> {
+                    if (v.phase == com.naturaldisasters.disaster.Volcano.Phase.GASES) {
+                        v.timer = com.naturaldisasters.disaster.Volcano.GASES_TICKS - 1;
+                        stage[0] = 2;
+                    }
+                }
+                case 2 -> {
+                    if (v.phase == com.naturaldisasters.disaster.Volcano.Phase.LAVA) stage[0] = 3;
+                }
+                case 3 -> {
+                    if (v.lavaBlocks() > 20) { // the vent and crater are filling with lava
+                        v.timer = com.naturaldisasters.disaster.Volcano.LAVA_TICKS - 1;
+                        stage[0] = 4;
+                    }
+                }
+                case 4 -> {
+                    if (v.phase == com.naturaldisasters.disaster.Volcano.Phase.DORMANT) {
+                        stage[0] = 5;
+                        int lavaLeft = v.lavaBlocks();
+                        var vent = level.getBlockState(new BlockPos(v.x, v.ventBottomY() + 1, v.z));
+                        data.volcanoesList.remove(v);
+                        for (var cp : forced) level.setChunkForced(cp.x, cp.z, false);
+                        helper.assertTrue(lavaLeft == 0, lavaLeft + " lava sources were not cooled");
+                        helper.assertTrue(vent.is(Blocks.OBSIDIAN), "vent lava should cool into obsidian, found " + vent);
+                        helper.succeed();
+                    }
+                }
+                default -> {}
+            }
+        });
+    }
+
     private static void assertNoFloodLeft(GameTestHelper helper) {
         for (int x = -6; x <= 6; x++) {
             for (int z = -6; z <= 6; z++) {
@@ -372,14 +549,15 @@ public class DisasterGameTests {
         data.tsunamis.clear();
         // its own flat "beach" so leftovers from other tests can't stop the wave
         for (int x = -18; x <= 8; x++) {
-            for (int z = -6; z <= 6; z++) helper.setBlock(CENTER.offset(x, 0, z), Blocks.SAND);
+            for (int z = -6; z <= 6; z++) helper.setBlock(CENTER.offset(x, 0, z), Blocks.SANDSTONE); // sand would fall
         }
         BlockPos abs = helper.absolutePos(CENTER);
         int ground = abs.getY();
-        Pig pig = helper.spawn(EntityType.PIG, CENTER.above());
-        double pigStart = pig.getX();
-        // wave starts 15 blocks west of the pig heading east, "sea level" at the beach
-        data.tsunamis.add(com.naturaldisasters.disaster.Tsunami.create(data.newId(), abs.getX() - 15, abs.getZ(), 1, 0, 12, 8, ground));
+        // an item can't wander out of the wave's path the way a mob can (and a no-AI mob ignores velocity)
+        var item = helper.spawnItem(net.minecraft.world.item.Items.DIRT, CENTER.above());
+        double itemStart = item.getX();
+        // wave starts 15 blocks west of the item heading east, "sea level" at the beach
+        data.tsunamis.add(com.naturaldisasters.disaster.Tsunami.create(data.newId(), abs.getX() - 15, abs.getZ(), 1, 0, 40, 8, ground));
         final boolean[] flooded = {false};
         helper.onEachTick(() -> {
             if (flooded[0]) return;
@@ -391,12 +569,48 @@ public class DisasterGameTests {
             }
         });
         helper.runAfterDelay(120, () -> {
-            boolean pushed = !pig.isAlive() || pig.getX() > pigStart + 3;
+            boolean pushed = !item.isAlive() || item.getX() > itemStart + 3;
             helper.assertTrue(flooded[0], "tsunami did not flood the land");
-            helper.assertTrue(pushed, "wave did not carry the pig inland");
+            helper.assertTrue(pushed, "wave did not carry the item inland");
             data.tsunamis.clear();
             data.flood.drainAll();
             helper.succeedWhen(() -> helper.assertTrue(data.flood.floods.isEmpty(), "tsunami flood still draining"));
+        });
+    }
+
+    @GameTest(template = "empty", skyAccess = true, batch = "reinforced", timeoutTicks = 260)
+    public static void reinforcedBlocksSurviveViolentTornado(GameTestHelper helper) {
+        cleanup(helper);
+        Block reinforced = com.naturaldisasters.registry.ModRegistry.REINFORCED_PLANKS.get();
+        floor(helper, reinforced, 6);
+        spawn(helper, TornadoVariant.CLASSIC, 5.5f);
+        helper.runAfterDelay(200, () -> {
+            int gone = 0;
+            for (int x = -6; x <= 6; x++) {
+                for (int z = -6; z <= 6; z++) {
+                    if (!helper.getBlockState(CENTER.offset(x, 0, z)).is(reinforced)) gone++;
+                }
+            }
+            cleanup(helper);
+            helper.assertTrue(gone == 0, "EF5 tornado removed " + gone + " reinforced blocks");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", skyAccess = true, batch = "instruments", timeoutTicks = 200)
+    public static void anemometerMeasuresTornadoWind(GameTestHelper helper) {
+        cleanup(helper);
+        BlockPos at = CENTER.above().east(6);
+        helper.setBlock(at, com.naturaldisasters.registry.ModRegistry.ANEMOMETER.get());
+        float calm = com.naturaldisasters.weather.LocalWeather.wind(helper.getLevel(), helper.absolutePos(at)).kmh();
+        TornadoEntity t = spawn(helper, TornadoVariant.CLASSIC, 3.5f);
+        t.skipFormation();
+        helper.runAfterDelay(60, () -> {
+            int power = helper.getBlockState(at).getValue(com.naturaldisasters.block.AnemometerBlock.WIND);
+            cleanup(helper);
+            helper.assertTrue(calm < 60, "calm wind read " + calm + " km/h");
+            helper.assertTrue(power >= 5, "anemometer next to an EF3 only read power " + power);
+            helper.succeed();
         });
     }
 }

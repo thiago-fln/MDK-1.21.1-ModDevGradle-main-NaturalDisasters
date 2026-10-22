@@ -1,6 +1,7 @@
 package com.naturaldisasters.block;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -41,6 +42,16 @@ public abstract class AbstractFloodBlock extends Block {
     @Override
     protected boolean canBeReplaced(BlockState state, BlockPlaceContext context) {
         return false;
+    }
+
+    /** Hides faces between flood blocks so a whole flood renders as one continuous body of water. */
+    @Override
+    protected boolean skipRendering(BlockState state, BlockState adjacent, Direction direction) {
+        if (!(adjacent.getBlock() instanceof AbstractFloodBlock)) return false;
+        int mine = state.getValue(LEVEL), other = adjacent.getValue(LEVEL);
+        if (direction == Direction.UP) return mine == 2;
+        if (direction == Direction.DOWN) return other == 2;
+        return other >= mine;
     }
 
     @Override

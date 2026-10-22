@@ -55,48 +55,61 @@ public final class StormCloudRenderer {
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         PoseStack ps = event.getPoseStack();
 
-        // 1) tornado funnels (no depth write, so water/fire behind them stay visible)
-        if (!TornadoRenderer.queued().isEmpty()) {
-            RenderType vapor = ModRenderTypes.vapor(TornadoRenderer.TEXTURE);
-            TornadoRenderer.drawQueued(ps, buffers.getBuffer(vapor), cam, partial);
-            buffers.endBatch(vapor);
-        }
-
         float time = mc.level.getGameTime() + partial;
 
-        // 2) tsunami fronts
+        // 1) tsunami fronts
         TsunamiRenderer.render(ps, buffers, cam, ClientWeatherState.latest,
                 Math.max(0f, Math.min(60f, time - ClientWeatherState.lastSyncTime)), time);
 
-        // 3) clouds
+        // 2) clouds around tornadoes. Puffs farther away than the nearest funnel are drawn before it and the
+        // rest after it, so dust and cloud wrap around the funnel instead of being painted over it.
         PUFFS.clear();
         Vec3 sky = daylight(mc.level.getTimeOfDay(partial)); // day/night only: darkness comes from the clouds themselves
+        double split = -1;
+        boolean cinematic = TornadoRenderer.cinematic();
         for (TornadoEntity t : TornadoRenderer.queued()) {
             if (t.isRemoved()) continue;
             addTornadoCollar(t, cam, time, sky, partial);
             addDebrisCloud(t, cam, time, sky, partial);
+            if (cinematic) addCinematic(t, cam, time, sky, partial);
+            double x = Mth.lerp(partial, t.xo, t.getX()), y = Mth.lerp(partial, t.yo, t.getY()), z = Mth.lerp(partial, t.zo, t.getZ());
+            double d = cam.distanceToSqr(x, Mth.clamp(cam.y, y, t.getFunnelTopY()), z);
+            if (split < 0 || d < split) split = d;
         }
-        TornadoRenderer.clearQueue();
 
         WeatherSyncPayload weather = ClientWeatherState.latest;
         float sinceSync = Math.max(0f, Math.min(60f, time - ClientWeatherState.lastSyncTime));
         if (ClientConfig.STORM_CLOUDS.get() && weather != null) {
             float dir = weather.southern() ? -1f : 1f;
             for (WeatherSyncPayload.Storm s : weather.storms()) addStorm(s, cam, time, sinceSync, sky, dir);
+            for (WeatherSyncPayload.Cyclone c : weather.hurricanes()) addHurricane(c, cam, time, sinceSync, sky);
+            for (WeatherSyncPayload.Vent v : weather.volcanoes()) addVolcanoPlume(v, cam, time, sky);
         }
         if (ClientConfig.REPLACE_VANILLA_CLOUDS.get()) {
             addFairWeather(weather, cam, time, sinceSync, sky, mc.level.getRainLevel(partial));
         }
-        if (PUFFS.isEmpty()) return;
-
         PUFFS.sort((a, b) -> Double.compare(b.dist, a.dist)); // back to front
         boolean shaders = IrisCompat.shaderPackActive();
         RenderType type = shaders ? RenderType.entityTranslucent(PUFF) : ModRenderTypes.cloud(PUFF);
-        VertexConsumer vc = buffers.getBuffer(type);
-        PoseStack.Pose pose = ps.last();
         Vector3f left = camera.getLeftVector(), up = camera.getUpVector();
-        for (Puff p : PUFFS) emit(vc, pose, cam, left, up, p, shaders);
-        buffers.endBatch(type);
+        int i = 0;
+        if (split >= 0 && !shaders) {
+            // 3a) everything behind the funnels
+            VertexConsumer vc = buffers.getBuffer(type);
+            for (; i < PUFFS.size() && PUFFS.get(i).dist > split; i++) emit(vc, ps.last(), cam, left, up, PUFFS.get(i), false);
+            buffers.endBatch(type);
+            // 3b) tornado funnels (no depth write, so water/fire behind them stay visible)
+            RenderType vapor = ModRenderTypes.vapor(TornadoRenderer.TEXTURE);
+            TornadoRenderer.drawQueued(ps, buffers.getBuffer(vapor), cam, partial);
+            buffers.endBatch(vapor);
+        }
+        TornadoRenderer.clearQueue();
+        // 3c) everything in front of them
+        if (i < PUFFS.size()) {
+            VertexConsumer vc = buffers.getBuffer(type);
+            for (; i < PUFFS.size(); i++) emit(vc, ps.last(), cam, left, up, PUFFS.get(i), shaders);
+            buffers.endBatch(type);
+        }
     }
 
     /** Vanilla-like day/night cloud tint, without the rain darkening (storm darkness is per cloud). */
@@ -158,6 +171,16 @@ public final class StormCloudRenderer {
                         float f = 1f - (float) (Math.sqrt(d2) / reach);
                         local = Math.max(local, 0.5f + f * 0.5f);
                         shade = Math.min(shade, Mth.lerp(f, 1f, stormShade(StormStage.byId(s.stage()), s.energy()) + 0.08f));
+                    }
+                }
+                for (WeatherSyncPayload.Cyclone h : weather == null ? java.util.List.<WeatherSyncPayload.Cyclone>of() : weather.hurricanes()) {
+                    double hx = h.x() + h.vx() * sinceSync, hz = h.z() + h.vz() * sinceSync;
+                    double hd = Math.sqrt((cx - hx) * (cx - hx) + (cz - hz) * (cz - hz));
+                    if (hd < h.eye() * 1.3) local = -1; // the eye is clear
+                    else if (hd < h.radius()) {
+                        float f = 1f - (float) (hd / h.radius());
+                        local = Math.max(local, 0.6f + f * 0.4f);
+                        shade = Math.min(shade, Mth.lerp(Math.min(1f, f * 2f), 1f, 0.55f));
                     }
                 }
                 if (rnd.nextFloat() >= local) continue;
@@ -277,7 +300,8 @@ public final class StormCloudRenderer {
         boolean small = v == TornadoVariant.ROPE || v == TornadoVariant.LANDSPOUT;
         float domeR = core * (1.6f + intensity * 0.35f) * (small ? 0.6f : 1f);   // how far out it spreads
         float domeH = core * (0.8f + intensity * 0.3f) * (small ? 0.5f : 1f);    // how high it climbs
-        int count = (int) ((40 + intensity * 22) * (small ? 0.5f : 1f) * Math.min(1f, scale * 1.5f));
+        int count = (int) ((40 + intensity * 22) * (small ? 0.5f : 1f) * Math.min(1f, scale * 1.5f)
+                * ClientConfig.DUST_CLOUD_DENSITY.get().floatValue() * com.naturaldisasters.client.Perf.quality());
         float dir = t.spinDirection();
         double axisDist = Math.sqrt(cam.distanceToSqr(x, cam.y, z));
         for (int i = 0; i < count; i++) {
@@ -294,13 +318,227 @@ public final class StormCloudRenderer {
             double py = y + 0.5 + rise * (1f - 0.35f * (radius / domeR));
             float size = (core * 0.35f + 3f) * (0.5f + p * 1.3f) * (0.8f + rnd.nextFloat() * 0.5f);
             float alpha = 0.85f * Math.min(1f, p * 6f) * (1f - p) * (1f - p * 0.3f) * Math.min(1f, scale * 1.5f);
-            // puffs behind the funnel are drawn after it, so keep them faint to not cover it
-            double puffDist = Math.sqrt(cam.distanceToSqr(px, cam.y, pz));
-            if (puffDist > axisDist + core * 0.5) alpha *= 0.45f;
+            // with a shader pack the funnel is drawn in the entity pass, before every puff: keep the ones
+            // behind it faint so they don't cover it (otherwise they are simply drawn before the funnel)
+            if (IrisCompat.shaderPackActive() && Math.sqrt(cam.distanceToSqr(px, cam.y, pz)) > axisDist + core * 0.5) alpha *= 0.45f;
             if (alpha < 0.02f) continue;
             float shade = (0.75f + 0.25f * (float) (py - y) / Math.max(1f, domeH)) * (0.9f + rnd.nextFloat() * 0.15f);
             Vec3 tint = new Vec3(sky.x * r, sky.y * g, sky.z * b);
             add(cam, px, py, pz, size * 1.15f, size, tint, shade, alpha, rnd);
+        }
+    }
+
+    /**
+     * A hurricane seen from the ground or from far away: a tall, dark eyewall ring around a clear eye, a bright
+     * central dense overcast with a dark rainy base, and spiral rain bands, all rotating with the storm.
+     */
+    private static void addHurricane(WeatherSyncPayload.Cyclone c, Vec3 cam, float time, float sinceSync, Vec3 sky) {
+        double cx = c.x() + c.vx() * sinceSync, cz = c.z() + c.vz() * sinceSync;
+        double dx = cx - cam.x, dz = cz - cam.z;
+        if (Math.sqrt(dx * dx + dz * dz) > MAX_DISTANCE + c.radius()) return;
+        float dir = c.southern() ? -1f : 1f;
+        float rot = time * 0.004f * dir;
+        float eye = c.eye(), radius = c.radius();
+        float strength = Math.min(1f, 0.3f + c.intensity() / 5f);
+        float q = com.naturaldisasters.client.Perf.quality();
+
+        // eyewall: a tall "stadium" of dark cloud around the clear eye, spinning faster than the rest
+        int wall = (int) (70 * strength * q);
+        for (int k = 0; k < wall; k++) {
+            Random rnd = new Random(c.id() * 92821L + k * 7919L + 1);
+            double a = k / (double) Math.max(1, wall) * Mth.TWO_PI + rot * 2.5 + rnd.nextDouble() * 0.15;
+            double r = eye * (1.15 + rnd.nextDouble() * 0.5);
+            float hf = rnd.nextFloat();
+            float size = 16 + rnd.nextFloat() * 12;
+            add(cam, cx + Math.cos(a) * r, 165 + hf * 55, cz + Math.sin(a) * r, size, size * 1.2f, sky,
+                    Mth.lerp(hf, 0.42f, 0.85f), 0.92f, rnd);
+        }
+        // central dense overcast: bright top, dark rainy base
+        int cdo = (int) (130 * q);
+        for (int k = 0; k < cdo; k++) {
+            Random rnd = new Random(c.id() * 13007L + k * 104729L + 2);
+            double a = rnd.nextDouble() * Mth.TWO_PI + rot;
+            double r = eye * 1.8 + Math.sqrt(rnd.nextDouble()) * (radius * 0.45 - eye * 1.8);
+            float size = 30 + rnd.nextFloat() * 18;
+            add(cam, cx + Math.cos(a) * r, 205 + rnd.nextFloat() * 12, cz + Math.sin(a) * r, size * 1.3f, size,
+                    sky, 0.85f + rnd.nextFloat() * 0.1f, 0.85f, rnd);
+            double rb = eye * 1.7 + Math.sqrt(rnd.nextDouble()) * (radius * 0.5 - eye * 1.7);
+            double ab = rnd.nextDouble() * Mth.TWO_PI + rot;
+            add(cam, cx + Math.cos(ab) * rb, 175 + rnd.nextFloat() * 6, cz + Math.sin(ab) * rb, size * 1.2f, size * 0.8f,
+                    sky, 0.42f + rnd.nextFloat() * 0.08f, 0.9f, rnd);
+        }
+        // spiral rain bands wrapping into the centre
+        int perArm = (int) (55 * q);
+        for (int arm = 0; arm < 3; arm++) {
+            for (int k = 0; k < perArm; k++) {
+                Random rnd = new Random(c.id() * 31337L + arm * 1000003L + k * 7L + 3);
+                double theta = k * 0.11;
+                double r = eye * 2.5 * Math.exp(0.28 * theta);
+                if (r > radius) break;
+                double a = theta * dir + arm * Mth.TWO_PI / 3 + rot + (rnd.nextDouble() - 0.5) * 0.12;
+                r *= 0.9 + rnd.nextDouble() * 0.2;
+                float size = 20 + rnd.nextFloat() * 14;
+                add(cam, cx + Math.cos(a) * r, 185 + rnd.nextFloat() * 15, cz + Math.sin(a) * r, size * 1.2f, size,
+                        sky, 0.55f + rnd.nextFloat() * 0.15f, 0.85f, rnd);
+            }
+        }
+    }
+
+    /**
+     * Smoke and ash rising from an active volcano: grey dust while it rumbles, a black column of gas, then a huge
+     * dark ash plume spreading at the top during the eruption, lit orange from below; white steam while it cools.
+     */
+    private static void addVolcanoPlume(WeatherSyncPayload.Vent v, Vec3 cam, float time, Vec3 sky) {
+        com.naturaldisasters.disaster.Volcano.Phase phase = com.naturaldisasters.disaster.Volcano.Phase.values()[
+                Math.max(0, Math.min(com.naturaldisasters.disaster.Volcano.Phase.values().length - 1, v.phase()))];
+        int count;
+        float height, spread, shade, alpha;
+        switch (phase) {
+            case TREMOR -> { count = 14; height = 25; spread = 0.4f; shade = 0.7f; alpha = 0.5f; }
+            case GASES -> { count = 40; height = 70; spread = 0.6f; shade = 0.18f; alpha = 0.85f; }
+            case LAVA -> { count = 120; height = 140; spread = 1.6f; shade = 0.22f; alpha = 0.9f; }
+            case REST -> { count = 20; height = 35; spread = 0.5f; shade = 0.95f; alpha = 0.45f; }
+            default -> { return; }
+        }
+        double dx = v.x() - cam.x, dz = v.z() - cam.z;
+        if (dx * dx + dz * dz > MAX_DISTANCE * MAX_DISTANCE) return;
+        count = (int) (count * com.naturaldisasters.client.Perf.quality());
+        float wind = ClientWeatherState.windAngle();
+        for (int i = 0; i < count; i++) {
+            Random rnd = new Random(v.x() * 31L + v.z() * 17L + i * 7919L);
+            float period = 80f + rnd.nextFloat() * 60f;
+            float p = Mth.frac(time / period + rnd.nextFloat());
+            float rise = height * p;
+            // the top of the column spreads out and drifts downwind (umbrella cloud)
+            float drift = Math.max(0, p - 0.6f) * height * 0.8f;
+            double r = (v.crater() * 0.6 + rise * 0.25 * spread * (0.4 + rnd.nextDouble())) * (p > 0.7f ? 1.8 : 1);
+            double a = rnd.nextDouble() * Mth.TWO_PI + time * 0.002;
+            double px = v.x() + 0.5 + Math.cos(a) * r + Math.cos(wind) * drift;
+            double pz = v.z() + 0.5 + Math.sin(a) * r + Math.sin(wind) * drift;
+            float size = (6 + v.crater() + rise * 0.18f) * (0.7f + rnd.nextFloat() * 0.6f);
+            float al = alpha * Math.min(1f, p * 5f) * (1 - p * p);
+            if (al < 0.02f) continue;
+            add(cam, px, v.rimY() + 2 + rise, pz, size, size, sky, shade * (0.85f + rnd.nextFloat() * 0.3f), al, rnd);
+            // lava glow at the base of the column
+            if (phase == com.naturaldisasters.disaster.Volcano.Phase.LAVA && p < 0.25f) {
+                add(cam, px, v.rimY() + 2 + rise, pz, size * 0.8f, size * 0.8f, new Vec3(1.0, 0.45, 0.12), 1f, al * 0.6f, rnd);
+            }
+        }
+    }
+
+    /**
+     * Cinematic (Ultra) supercell structure around a tornado, modelled on storm-chasing photos: a striated, stacked
+     * mesocyclone above the wall cloud, a dark lowering that blends the funnel into the cloud base, a dusty debris
+     * sheath hugging the lower funnel, rain curtains wrapping around the circulation and inflow scud spiralling in.
+     */
+    private static void addCinematic(TornadoEntity t, Vec3 cam, float time, Vec3 sky, float partial) {
+        float scale = t.getScale();
+        if (scale < 0.05f) return;
+        TornadoVariant v = t.getVariant();
+        float fade = Math.min(1f, scale * 1.5f);
+        float q = com.naturaldisasters.client.Perf.quality();
+        double x = Mth.lerp(partial, t.xo, t.getX()), y = Mth.lerp(partial, t.yo, t.getY()), z = Mth.lerp(partial, t.zo, t.getZ());
+        double top = t.getFunnelTopY();
+        float height = (float) Math.max(8, top - y);
+        float dir = t.spinDirection();
+        float spin = t.getSpinSpeed();
+        float intensity = t.getIntensity();
+        float core = t.getCoreRadius();
+        boolean small = v == TornadoVariant.ROPE || v == TornadoVariant.LANDSPOUT;
+        boolean water = v == TornadoVariant.WATERSPOUT;
+        Vec3 offTop = t.funnelOffset(1, time);
+        double cx = x + offTop.x, cz = z + offTop.z;
+        float wall = Math.max(14f, t.funnelRadius(1) * 1.25f);
+        Random rnd = new Random(t.getId() * 6151L + 4049L);
+
+        // 1) striated mesocyclone: stacked, flattened rotating bands, each tier wider and slower than the one below,
+        // with a lit upper edge and a dark underside - the "mothership" look
+        int tiers = small ? 2 : 4;
+        for (int k = 0; k < tiers; k++) {
+            float tr = wall * (1.25f + k * 0.6f);
+            double ty = top + 2 + k * 5.5;
+            float rot = time * spin * dir * 0.05f / (1 + k * 0.6f);
+            int n = (int) ((22 + k * 8) * q);
+            for (int i = 0; i < n; i++) {
+                double a = i / (double) n * Mth.TWO_PI + rot + rnd.nextDouble() * 0.25;
+                double d = tr * (0.85 + rnd.nextDouble() * 0.3);
+                float size = 9 + rnd.nextFloat() * 6 + tr * 0.1f;
+                float shade = (0.42f + k * 0.07f) * (0.92f + rnd.nextFloat() * 0.12f);
+                double px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d;
+                addFlat(cam, px, ty + rnd.nextFloat(), pz, size * 2.2f, size * 0.42f, sky, shade, 0.85f * fade, rnd);
+                addFlat(cam, px, ty - 1.8, pz, size * 2.0f, size * 0.34f, sky, shade * 0.7f, 0.8f * fade, rnd);
+            }
+        }
+
+        // 2) lowering: dark vapour merging the top of the funnel smoothly into the cloud base
+        int lowering = (int) (26 * q);
+        for (int i = 0; i < lowering; i++) {
+            double tt = 0.72 + rnd.nextDouble() * 0.28;
+            Vec3 o = t.funnelOffset(tt, time);
+            float r = t.funnelRadius(tt) * (0.9f + rnd.nextFloat() * 0.5f);
+            double a = rnd.nextDouble() * Mth.TWO_PI + time * spin * dir * 0.06f;
+            float size = r * 0.9f + 4f;
+            float alpha = (0.25f + 0.6f * (float) ((tt - 0.72) / 0.28)) * fade;
+            add(cam, x + o.x + Math.cos(a) * r, y + tt * height, z + o.z + Math.sin(a) * r, size * 1.2f, size,
+                    sky, 0.42f + rnd.nextFloat() * 0.08f, alpha, rnd);
+        }
+
+        // 3) debris sheath: dust and debris churned up around the lower funnel, rising and wrapping around it
+        if (!water) {
+            float dr, dg, db;
+            switch (v) {
+                case FIRENADO -> { dr = 0.2f; dg = 0.17f; db = 0.15f; }
+                case LANDSPOUT -> { dr = 0.7f; dg = 0.6f; db = 0.46f; }
+                default -> { dr = 0.47f; dg = 0.4f; db = 0.32f; }
+            }
+            Vec3 tint = new Vec3(sky.x * dr, sky.y * dg, sky.z * db);
+            float sheathH = height * (0.1f + 0.05f * Math.min(5f, intensity)) * (small ? 0.6f : 1f);
+            int m = (int) ((30 + intensity * 14) * (small ? 0.5f : 1f) * q * ClientConfig.DUST_CLOUD_DENSITY.get().floatValue());
+            for (int i = 0; i < m; i++) {
+                Random r2 = new Random(t.getId() * 31L + i * 7907L + 5L);
+                float period = 40f + r2.nextFloat() * 30f;
+                float p = Mth.frac(time / period + r2.nextFloat());
+                double tt = p * sheathH / height;
+                Vec3 o = t.funnelOffset(tt, time);
+                float fr = t.funnelRadius(tt) * (1.0f + r2.nextFloat() * 0.6f) + p * core * 0.4f;
+                double a = r2.nextDouble() * Mth.TWO_PI + dir * (time * spin * 0.25f + p * 3f);
+                float size = (fr * 0.7f + 2.5f) * (0.7f + p * 0.6f);
+                float alpha = 0.75f * Math.min(1f, p * 5f) * (float) Math.pow(1f - p, 0.7) * fade;
+                if (alpha < 0.02f) continue;
+                add(cam, x + o.x + Math.cos(a) * fr, y + 0.5 + p * sheathH, z + o.z + Math.sin(a) * fr,
+                        size * 1.1f, size, tint, 0.7f + 0.3f * p, alpha, r2);
+            }
+        }
+
+        // 4) rain curtains: rain falls on the forward flank and wraps cyclonically around the circulation;
+        // big wedges and El Reno are almost completely rain-wrapped
+        float fwd = ClientWeatherState.windAngle();
+        int shafts = (int) ((v == TornadoVariant.EL_RENO ? 22 : v == TornadoVariant.WEDGE ? 16 : small ? 5 : 10) * q);
+        float span = v == TornadoVariant.EL_RENO ? Mth.TWO_PI * 0.95f : v == TornadoVariant.WEDGE ? Mth.PI * 1.3f : Mth.PI * 0.9f;
+        float rainH = height / 2f;
+        float rainAlpha = (0.1f + 0.12f * Math.min(1f, intensity / 4f)) * fade * (v == TornadoVariant.EL_RENO ? 1.6f : 1f);
+        for (int i = 0; i < shafts; i++) {
+            Random r3 = new Random(t.getId() * 131L + i * 15485863L);
+            double a = fwd + dir * (i / (double) Math.max(1, shafts) * span + time * 0.0015f) + (r3.nextDouble() - 0.5) * 0.3;
+            double d = wall * (1.1 + r3.nextDouble() * 1.6) + core;
+            float w = wall * (0.35f + r3.nextFloat() * 0.3f);
+            addUpright(cam, cx + Math.cos(a) * d, y + rainH, cz + Math.sin(a) * d, w, rainH, sky,
+                    0.62f + r3.nextFloat() * 0.12f, rainAlpha, r3);
+        }
+
+        // 5) inflow scud: ragged cloud fragments racing low into the wall cloud along a spiral
+        if (!small) {
+            int s = (int) (18 * q);
+            for (int i = 0; i < s; i++) {
+                Random r4 = new Random(t.getId() * 977L + i * 49157L);
+                float period = 200f + r4.nextFloat() * 120f;
+                float p = Mth.frac(time / period + r4.nextFloat());
+                double a = fwd + Mth.HALF_PI * dir + (r4.nextDouble() - 0.5) * 0.8 + dir * p * 1.6;
+                double d = wall * (3.2 - 2.4 * p);
+                float size = 5 + r4.nextFloat() * 5;
+                addFlat(cam, cx + Math.cos(a) * d, top - 6 + p * 5 + r4.nextFloat() * 3, cz + Math.sin(a) * d,
+                        size * 1.8f, size * 0.6f, sky, 0.55f + r4.nextFloat() * 0.1f, 0.6f * Mth.sin(p * Mth.PI) * fade, r4);
+            }
         }
     }
 
@@ -338,6 +576,12 @@ public final class StormCloudRenderer {
      */
     private static float c(double v) {
         return (float) Math.max(0.0, Math.min(1.0, v));
+    }
+
+    /** Wide, nearly level puff for cloud bands and scud (no random tilt). */
+    private static void addFlat(Vec3 cam, double x, double y, double z, float w, float h, Vec3 sky, float shade, float alpha, Random rnd) {
+        PUFFS.add(new Puff(x, y, z, w, h, c(sky.x * shade), c(sky.y * shade), c(sky.z * shade), alpha,
+                rnd.nextInt(4), (rnd.nextFloat() - 0.5f) * 0.08f, false, cam.distanceToSqr(x, y, z)));
     }
 
     private static void addUpright(Vec3 cam, double x, double y, double z, float w, float h, Vec3 sky, float shade, float alpha, Random rnd) {

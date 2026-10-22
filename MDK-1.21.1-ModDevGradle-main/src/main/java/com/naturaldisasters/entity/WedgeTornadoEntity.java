@@ -13,19 +13,4 @@ public class WedgeTornadoEntity extends TornadoEntity {
     public TornadoVariant getVariant() {
         return TornadoVariant.WEDGE;
     }
-
-    @Override
-    public float coreMultiplier() {
-        return 1.7f;
-    }
-
-    @Override
-    public float radiusProfile(double t) {
-        return (float) (1.0 + 1.1 * Math.pow(t, 1.6));
-    }
-
-    @Override
-    public float swayFactor() {
-        return 0.2f;
-    }
 }

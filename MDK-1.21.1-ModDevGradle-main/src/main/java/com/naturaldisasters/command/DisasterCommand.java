@@ -8,6 +8,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.naturaldisasters.disaster.FloodManager;
+import com.naturaldisasters.entity.FirenadoEntity;
 import com.naturaldisasters.entity.TornadoEntity;
 import com.naturaldisasters.entity.TornadoVariant;
 import com.naturaldisasters.Config;
@@ -36,6 +37,8 @@ import java.util.List;
 public final class DisasterCommand {
     private static final List<String> VARIANTS = Arrays.stream(TornadoVariant.values()).map(TornadoVariant::id).toList();
     private static final List<String> STARTS = List.of("touchdown", "formed");
+    private static final List<String> CATEGORIES = List.of("1", "2", "3", "4", "5");
+    private static final List<String> FIRE_SHAPES = FirenadoEntity.SHAPES.stream().map(TornadoVariant::id).toList();
 
     private DisasterCommand() {}
 
@@ -43,7 +46,22 @@ public final class DisasterCommand {
         var root = dispatcher.register(Commands.literal("disaster").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("tornado")
                         .executes(c -> tornado(c, 3, TornadoVariant.CLASSIC, 48, false))
+                        .then(Commands.literal("firenado")
+                                .executes(c -> firenado(c, TornadoVariant.CLASSIC, 3, 48, false))
+                                .then(Commands.argument("shape", StringArgumentType.word())
+                                        .suggests((c, b) -> SharedSuggestionProvider.suggest(FIRE_SHAPES, b))
+                                        .executes(c -> firenado(c, shape(c), 3, 48, false))
+                                        .then(Commands.argument("category", IntegerArgumentType.integer(1, 5))
+                                                .suggests((c, b) -> SharedSuggestionProvider.suggest(CATEGORIES, b))
+                                                .executes(c -> firenado(c, shape(c), cat(c), 48, false))
+                                                .then(Commands.argument("distance", IntegerArgumentType.integer(0, 512))
+                                                        .executes(c -> firenado(c, shape(c), cat(c), IntegerArgumentType.getInteger(c, "distance"), false))
+                                                        .then(Commands.argument("start", StringArgumentType.word())
+                                                                .suggests((c, b) -> SharedSuggestionProvider.suggest(STARTS, b))
+                                                                .executes(c -> firenado(c, shape(c), cat(c), IntegerArgumentType.getInteger(c, "distance"),
+                                                                        isFormedStart(StringArgumentType.getString(c, "start")))))))))
                         .then(Commands.argument("category", IntegerArgumentType.integer(1, 5))
+                                .suggests((c, b) -> SharedSuggestionProvider.suggest(CATEGORIES, b))
                                 .executes(c -> tornado(c, cat(c), TornadoVariant.CLASSIC, 48, false))
                                 .then(Commands.argument("variant", StringArgumentType.word())
                                         .suggests((c, b) -> SharedSuggestionProvider.suggest(VARIANTS, b))
@@ -63,6 +81,21 @@ public final class DisasterCommand {
                         .then(Commands.argument("magnitude", FloatArgumentType.floatArg(1f, 10f))
                                 .executes(c -> earthquake(c, FloatArgumentType.getFloat(c, "magnitude")))))
                 .then(Commands.literal("sandstorm").executes(DisasterCommand::sandstorm))
+                .then(Commands.literal("volcano")
+                        .executes(DisasterCommand::volcanoInfo)
+                        .then(Commands.literal("erupt").executes(DisasterCommand::volcanoErupt))
+                        .then(Commands.literal("create")
+                                .executes(c -> volcanoCreate(c, 0))
+                                .then(Commands.argument("height", IntegerArgumentType.integer(20, 80))
+                                        .executes(c -> volcanoCreate(c, IntegerArgumentType.getInteger(c, "height"))))))
+                .then(Commands.literal("hurricane")
+                        .executes(c -> hurricane(c, 3, 700))
+                        .then(Commands.argument("category", IntegerArgumentType.integer(1, 5))
+                                .suggests((c, b) -> SharedSuggestionProvider.suggest(CATEGORIES, b))
+                                .executes(c -> hurricane(c, IntegerArgumentType.getInteger(c, "category"), 700))
+                                .then(Commands.argument("distance", IntegerArgumentType.integer(100, 3000))
+                                        .executes(c -> hurricane(c, IntegerArgumentType.getInteger(c, "category"),
+                                                IntegerArgumentType.getInteger(c, "distance"))))))
                 .then(Commands.literal("tsunami")
                         .executes(c -> tsunami(c, 12, 260))
                         .then(Commands.argument("height", IntegerArgumentType.integer(3, 40))
@@ -102,6 +135,24 @@ public final class DisasterCommand {
                 .then(Commands.literal("info").executes(DisasterCommand::info)));
         // "/disasters ..." works too
         dispatcher.register(Commands.literal("disasters").requires(src -> src.hasPermission(2)).redirect(root));
+    }
+
+    private static TornadoVariant shape(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+        String name = StringArgumentType.getString(c, "shape");
+        for (TornadoVariant v : FirenadoEntity.SHAPES) if (v.id().equalsIgnoreCase(name)) return v;
+        throw new SimpleCommandExceptionType(Component.translatable("command.naturaldisasters.unknown_fire_shape", name)).create();
+    }
+
+    /** A firenado with the shape of another tornado type. */
+    private static int firenado(CommandContext<CommandSourceStack> c, TornadoVariant shape, int category, int distance,
+                                boolean formed) throws CommandSyntaxException {
+        TornadoEntity t = spawnFromCommand(c, TornadoVariant.FIRENADO, category, distance, formed);
+        if (!(t instanceof FirenadoEntity fire)) return 0;
+        fire.setBaseShape(shape, c.getSource().getLevel().random);
+        int shown = fire.getCategory();
+        c.getSource().sendSuccess(() -> Component.translatable("command.naturaldisasters.firenado", "EF" + shown,
+                Component.translatable(shape.entityType().getDescriptionId())), true);
+        return 1;
     }
 
     private static int cat(CommandContext<CommandSourceStack> c) {
@@ -163,6 +214,20 @@ public final class DisasterCommand {
 
     private static int tornado(CommandContext<CommandSourceStack> c, int category, TornadoVariant variant, int distance,
                                boolean formed) throws CommandSyntaxException {
+        TornadoEntity t = spawnFromCommand(c, variant, category, distance, formed);
+        if (t == null) return 0;
+        int shown = t.getCategory();
+        c.getSource().sendSuccess(() -> Component.translatable("command.naturaldisasters.tornado", "EF" + shown,
+                Component.translatable(variant.entityType().getDescriptionId())), true);
+        return 1;
+    }
+
+    /**
+     * Spawns a tornado {@code distance} blocks in front of the player, heading towards them.
+     * @param formed true: appears at full size; false: touches down as a thin funnel and grows
+     */
+    private static TornadoEntity spawnFromCommand(CommandContext<CommandSourceStack> c, TornadoVariant variant, int category,
+                                                  int distance, boolean formed) throws CommandSyntaxException {
         ServerPlayer p = c.getSource().getPlayerOrException();
         ServerLevel level = p.serverLevel();
         Vec3 look = p.getLookAngle();
@@ -173,7 +238,7 @@ public final class DisasterCommand {
             BlockPos water = findWater(level, BlockPos.containing(x, p.getY(), z), 96);
             if (water == null) {
                 c.getSource().sendFailure(Component.translatable("command.naturaldisasters.no_water"));
-                return 0;
+                return null;
             }
             x = water.getX() + 0.5;
             z = water.getZ() + 0.5;
@@ -181,12 +246,8 @@ public final class DisasterCommand {
         double dx = p.getX() - x, dz = p.getZ() - z;
         double heading = dx * dx + dz * dz < 1 ? Math.atan2(flat.z, flat.x) : Math.atan2(dz, dx); // drifts towards the player
         TornadoEntity t = TornadoEntity.spawn(level, variant, x, z, category + 0.5f, heading, 3000, -1);
-        if (t == null) return 0;
-        if (formed) t.skipFormation();
-        int shown = t.getCategory();
-        c.getSource().sendSuccess(() -> Component.translatable("command.naturaldisasters.tornado", "EF" + shown,
-                Component.translatable(variant.entityType().getDescriptionId())), true);
-        return 1;
+        if (t != null && formed) t.skipFormation();
+        return t;
     }
 
     /** Nearest water surface column (spiral search) for waterspouts. */
@@ -234,6 +295,67 @@ public final class DisasterCommand {
             return 0;
         }
         c.getSource().sendSuccess(() -> Component.translatable("command.naturaldisasters.tsunami", height, distance), true);
+        return 1;
+    }
+
+    /** A mature hurricane of the given category over the nearest ocean, heading for the player. */
+    private static int hurricane(CommandContext<CommandSourceStack> c, int category, int distance) throws CommandSyntaxException {
+        ServerPlayer p = c.getSource().getPlayerOrException();
+        var h = WeatherEngine.startHurricane(p.serverLevel(), DisasterData.get(p.serverLevel()), p, category + 0.5f, distance, true);
+        if (h == null) {
+            c.getSource().sendFailure(Component.translatable("command.naturaldisasters.no_ocean", distance));
+            return 0;
+        }
+        int d = (int) Math.sqrt(h.distanceSqr(p.getX(), p.getZ()));
+        c.getSource().sendSuccess(() -> Component.translatable("command.naturaldisasters.hurricane", category, d,
+                Component.translatable(WeatherEngine.compassKey(p.getX(), p.getZ(), h.x, h.z))), true);
+        return 1;
+    }
+
+    private static int volcanoInfo(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+        ServerPlayer p = c.getSource().getPlayerOrException();
+        DisasterData data = DisasterData.get(p.serverLevel());
+        var v = com.naturaldisasters.disaster.VolcanoManager.nearest(data, p.getX(), p.getZ(), 5000);
+        if (v == null) {
+            c.getSource().sendFailure(Component.translatable(data.volcanoes ? "command.naturaldisasters.no_volcano"
+                    : "command.naturaldisasters.volcanoes_disabled"));
+            return 0;
+        }
+        int d = (int) Math.hypot(v.x - p.getX(), v.z - p.getZ());
+        c.getSource().sendSuccess(() -> Component.translatable("command.naturaldisasters.volcano_info", d,
+                Component.translatable(WeatherEngine.compassKey(p.getX(), p.getZ(), v.x, v.z)), v.x, v.z,
+                Component.translatable(v.phase.key())), false);
+        return 1;
+    }
+
+    private static int volcanoErupt(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+        ServerPlayer p = c.getSource().getPlayerOrException();
+        var v = com.naturaldisasters.disaster.VolcanoManager.nearest(DisasterData.get(p.serverLevel()), p.getX(), p.getZ(), 1000);
+        if (v == null || v.phase == com.naturaldisasters.disaster.Volcano.Phase.PLANNED || v.phase == com.naturaldisasters.disaster.Volcano.Phase.BUILDING) {
+            c.getSource().sendFailure(Component.translatable("command.naturaldisasters.no_volcano"));
+            return 0;
+        }
+        v.startEruption(p.serverLevel());
+        c.getSource().sendSuccess(() -> Component.translatable("command.naturaldisasters.volcano_erupt"), true);
+        return 1;
+    }
+
+    /** Builds a volcano 80 blocks in front of the player (works even in worlds created without volcanoes). */
+    private static int volcanoCreate(CommandContext<CommandSourceStack> c, int height) throws CommandSyntaxException {
+        ServerPlayer p = c.getSource().getPlayerOrException();
+        ServerLevel level = p.serverLevel();
+        DisasterData data = DisasterData.get(level);
+        Vec3 look = p.getLookAngle();
+        Vec3 flat = new Vec3(look.x, 0, look.z);
+        flat = flat.lengthSqr() < 1e-4 ? new Vec3(1, 0, 0) : flat.normalize();
+        var v = com.naturaldisasters.disaster.Volcano.plan(data.newId(), (int) (p.getX() + flat.x * 80), (int) (p.getZ() + flat.z * 80), level.random);
+        if (height > 0) {
+            v.height = height;
+            v.radius = (int) (height * 1.35f);
+        }
+        data.volcanoesList.add(v);
+        data.setDirty();
+        c.getSource().sendSuccess(() -> Component.translatable("command.naturaldisasters.volcano_create", v.x, v.z), true);
         return 1;
     }
 
@@ -317,6 +439,7 @@ public final class DisasterCommand {
         data.earthquakes.clear();
         data.sandstorms.clear();
         data.tsunamis.clear();
+        data.hurricanes.clear();
         data.flood.drainAll();
         int removed = 0;
         for (TornadoEntity t : level.getEntities(EntityTypeTest.forClass(TornadoEntity.class), e -> true)) {

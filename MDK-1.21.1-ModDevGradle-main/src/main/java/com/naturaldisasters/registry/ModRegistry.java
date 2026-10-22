@@ -1,6 +1,9 @@
 package com.naturaldisasters.registry;
 
 import com.naturaldisasters.NaturalDisasters;
+import com.naturaldisasters.block.AnemometerBlock;
+import com.naturaldisasters.block.AnemometerBlockEntity;
+import com.naturaldisasters.block.BarometerBlock;
 import com.naturaldisasters.block.FloodBlock;
 import com.naturaldisasters.block.FloodFillerBlock;
 import com.naturaldisasters.block.RadarBlock;
@@ -31,7 +34,15 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.DoubleHighBlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.TransparentBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.state.properties.BlockSetType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
@@ -86,6 +97,56 @@ public final class ModRegistry {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SirenBlockEntity>> SIREN_BE = BLOCK_ENTITIES.register("tornado_siren",
             () -> BlockEntityType.Builder.of(SirenBlockEntity::new, TORNADO_SIREN.get()).build(null));
 
+    // ------------------------------------------------------------------ weather instruments
+    public static final DeferredBlock<AnemometerBlock> ANEMOMETER = BLOCKS.registerBlock("anemometer", AnemometerBlock::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(2f, 6f).sound(SoundType.METAL).noOcclusion());
+    public static final DeferredBlock<BarometerBlock> BAROMETER = BLOCKS.registerBlock("barometer", BarometerBlock::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2f, 3f).sound(SoundType.WOOD));
+    public static final DeferredItem<BlockItem> ANEMOMETER_ITEM = ITEMS.registerSimpleBlockItem(ANEMOMETER);
+    public static final DeferredItem<BlockItem> BAROMETER_ITEM = ITEMS.registerSimpleBlockItem(BAROMETER);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AnemometerBlockEntity>> ANEMOMETER_BE = BLOCK_ENTITIES.register("anemometer",
+            () -> BlockEntityType.Builder.of(AnemometerBlockEntity::new, ANEMOMETER.get()).build(null));
+
+    // ------------------------------------------------------------------ protection: sandbags and reinforced blocks
+    public static final DeferredBlock<Block> SANDBAGS = BLOCKS.registerSimpleBlock("sandbags",
+            BlockBehaviour.Properties.of().mapColor(MapColor.SAND).strength(1.5f, 6f).sound(SoundType.WOOL));
+    public static final DeferredBlock<Block> REINFORCED_CONCRETE = reinforced("reinforced_concrete", MapColor.COLOR_GRAY, SoundType.STONE);
+    public static final DeferredBlock<Block> REINFORCED_STONE_BRICKS = reinforced("reinforced_stone_bricks", MapColor.STONE, SoundType.STONE);
+    public static final DeferredBlock<Block> REINFORCED_BRICKS = reinforced("reinforced_bricks", MapColor.COLOR_RED, SoundType.STONE);
+    public static final DeferredBlock<Block> REINFORCED_PLANKS = reinforced("reinforced_planks", MapColor.WOOD, SoundType.WOOD);
+    public static final DeferredBlock<TransparentBlock> REINFORCED_GLASS = BLOCKS.registerBlock("reinforced_glass", TransparentBlock::new,
+            reinforcedProperties(MapColor.NONE, SoundType.GLASS).noOcclusion().isValidSpawn((s, l, p, e) -> false)
+                    .isRedstoneConductor((s, l, p) -> false).isSuffocating((s, l, p) -> false).isViewBlocking((s, l, p) -> false));
+
+    /** Steel used by the storm shelter door and hatch: opens by hand, sounds like iron. */
+    public static final BlockSetType STORM_STEEL = BlockSetType.register(new BlockSetType("naturaldisasters_storm_steel", true, false, false,
+            BlockSetType.PressurePlateSensitivity.MOBS, SoundType.METAL, SoundEvents.IRON_DOOR_CLOSE, SoundEvents.IRON_DOOR_OPEN,
+            SoundEvents.IRON_TRAPDOOR_CLOSE, SoundEvents.IRON_TRAPDOOR_OPEN, SoundEvents.METAL_PRESSURE_PLATE_CLICK_OFF,
+            SoundEvents.METAL_PRESSURE_PLATE_CLICK_ON, SoundEvents.STONE_BUTTON_CLICK_OFF, SoundEvents.STONE_BUTTON_CLICK_ON));
+    public static final DeferredBlock<DoorBlock> STORM_DOOR = BLOCKS.registerBlock("storm_door", p -> new DoorBlock(STORM_STEEL, p),
+            reinforcedProperties(MapColor.METAL, SoundType.METAL).noOcclusion().pushReaction(PushReaction.BLOCK));
+    public static final DeferredBlock<TrapDoorBlock> STORM_HATCH = BLOCKS.registerBlock("storm_hatch", p -> new TrapDoorBlock(STORM_STEEL, p),
+            reinforcedProperties(MapColor.METAL, SoundType.METAL).noOcclusion().isValidSpawn((s, l, p, e) -> false));
+
+    public static final DeferredItem<BlockItem> SANDBAGS_ITEM = ITEMS.registerSimpleBlockItem(SANDBAGS);
+    public static final DeferredItem<BlockItem> REINFORCED_CONCRETE_ITEM = ITEMS.registerSimpleBlockItem(REINFORCED_CONCRETE);
+    public static final DeferredItem<BlockItem> REINFORCED_STONE_BRICKS_ITEM = ITEMS.registerSimpleBlockItem(REINFORCED_STONE_BRICKS);
+    public static final DeferredItem<BlockItem> REINFORCED_BRICKS_ITEM = ITEMS.registerSimpleBlockItem(REINFORCED_BRICKS);
+    public static final DeferredItem<BlockItem> REINFORCED_PLANKS_ITEM = ITEMS.registerSimpleBlockItem(REINFORCED_PLANKS);
+    public static final DeferredItem<BlockItem> REINFORCED_GLASS_ITEM = ITEMS.registerSimpleBlockItem(REINFORCED_GLASS);
+    public static final DeferredItem<DoubleHighBlockItem> STORM_DOOR_ITEM = ITEMS.register("storm_door",
+            () -> new DoubleHighBlockItem(STORM_DOOR.get(), new Item.Properties()));
+    public static final DeferredItem<BlockItem> STORM_HATCH_ITEM = ITEMS.registerSimpleBlockItem(STORM_HATCH);
+
+    /** Reinforced blocks: as hard to mine as obsidian-ish and immune to every disaster (see {@link ModTags#DISASTER_PROOF}). */
+    private static BlockBehaviour.Properties reinforcedProperties(MapColor color, SoundType sound) {
+        return BlockBehaviour.Properties.of().mapColor(color).strength(12f, 1200f).sound(sound).requiresCorrectToolForDrops();
+    }
+
+    private static DeferredBlock<Block> reinforced(String name, MapColor color, SoundType sound) {
+        return BLOCKS.registerSimpleBlock(name, reinforcedProperties(color, sound));
+    }
+
     // ------------------------------------------------------------------ entities
     public static final DeferredHolder<EntityType<?>, EntityType<TornadoEntity>> TORNADO = ENTITIES.register("tornado",
             () -> EntityType.Builder.<TornadoEntity>of(TornadoEntity::new, MobCategory.MISC)
@@ -121,6 +182,7 @@ public final class ModRegistry {
     public static final DeferredHolder<SoundEvent, SoundEvent> SANDSTORM_WIND = sound("sandstorm_wind");
     public static final DeferredHolder<SoundEvent, SoundEvent> WEATHER_ALERT = sound("weather_alert");
     public static final DeferredHolder<SoundEvent, SoundEvent> TSUNAMI_ROAR = sound("tsunami_roar");
+    public static final DeferredHolder<SoundEvent, SoundEvent> HURRICANE_WIND = sound("hurricane_wind");
 
     private static DeferredHolder<SoundEvent, SoundEvent> sound(String name) {
         return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(NaturalDisasters.id(name)));
@@ -147,6 +209,16 @@ public final class ModRegistry {
                 output.accept(WEATHER_RADAR_ITEM.get());
                 output.accept(TORNADO_SIREN_ITEM.get());
                 output.accept(SAND_LAYER_ITEM.get());
+                output.accept(ANEMOMETER_ITEM.get());
+                output.accept(BAROMETER_ITEM.get());
+                output.accept(SANDBAGS_ITEM.get());
+                output.accept(REINFORCED_CONCRETE_ITEM.get());
+                output.accept(REINFORCED_STONE_BRICKS_ITEM.get());
+                output.accept(REINFORCED_BRICKS_ITEM.get());
+                output.accept(REINFORCED_PLANKS_ITEM.get());
+                output.accept(REINFORCED_GLASS_ITEM.get());
+                output.accept(STORM_DOOR_ITEM.get());
+                output.accept(STORM_HATCH_ITEM.get());
             }).build());
 
     public static void register(IEventBus bus) {

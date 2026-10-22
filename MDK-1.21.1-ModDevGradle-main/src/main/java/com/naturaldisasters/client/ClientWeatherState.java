@@ -11,6 +11,9 @@ public final class ClientWeatherState {
     public static long lastSyncTime;
     @Nullable
     public static RadarGridPayload grid;
+    /** Realism settings last received from the server (empty until the settings screen asks for them). */
+    public static java.util.Map<String, Double> serverSettings = java.util.Map.of();
+    public static boolean canEditServerSettings;
 
     private static float shakeIntensity;
     private static int shakeTicks;
@@ -19,6 +22,39 @@ public final class ClientWeatherState {
     /** 0..1 smoothed sand fog factor (and the previous tick's value for interpolation). */
     public static float sandFog, sandFogPrev;
     public static int sandAmplifier;
+
+    /** 0..1 smoothed hurricane wind felt by the player (only when out in the open), its direction and category. */
+    public static float hurricaneWind, hurricaneWindPrev;
+    public static float hurricaneDirX, hurricaneDirZ;
+    public static int hurricaneCategory;
+
+    public static float hurricaneWind(float partialTick) {
+        return hurricaneWindPrev + (hurricaneWind - hurricaneWindPrev) * partialTick;
+    }
+
+    /** Updates the hurricane wind at the player position from the synced cyclones. */
+    public static void tickHurricane(double px, double pz, boolean exposed, float sinceSync) {
+        hurricaneWindPrev = hurricaneWind;
+        float target = 0;
+        int category = 0;
+        if (latest != null) {
+            for (WeatherSyncPayload.Cyclone c : latest.hurricanes()) {
+                double cx = c.x() + c.vx() * sinceSync, cz = c.z() + c.vz() * sinceSync;
+                double[] w = com.naturaldisasters.disaster.Hurricane.windAt(cx, cz, c.eye(), c.radius(), c.southern(), px, pz);
+                float strength = (float) w[2] * Math.min(1f, 0.25f + c.intensity() / 5f);
+                if (strength > target) {
+                    target = strength;
+                    category = c.category();
+                    double len = Math.max(1e-6, Math.sqrt(w[0] * w[0] + w[1] * w[1]));
+                    hurricaneDirX = (float) (w[0] / len);
+                    hurricaneDirZ = (float) (w[1] / len);
+                }
+            }
+        }
+        if (!exposed) target *= 0.25f; // indoors you only hear it
+        hurricaneWind += (target - hurricaneWind) * 0.05f;
+        hurricaneCategory = category;
+    }
 
     private ClientWeatherState() {}
 
@@ -59,7 +95,10 @@ public final class ClientWeatherState {
     public static void reset() {
         latest = null;
         grid = null;
+        serverSettings = java.util.Map.of();
+        canEditServerSettings = false;
         shakeTicks = 0;
         sandFog = sandFogPrev = 0;
+        hurricaneWind = hurricaneWindPrev = 0;
     }
 }

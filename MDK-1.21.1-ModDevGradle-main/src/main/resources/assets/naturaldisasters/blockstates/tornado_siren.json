@@ -1,10 +1,12 @@
 {
   "variants": {
-    "active=false": {
-      "model": "naturaldisasters:block/tornado_siren"
-    },
-    "active=true": {
-      "model": "naturaldisasters:block/tornado_siren_active"
-    }
+    "active=false,facing=north": {"model": "naturaldisasters:block/tornado_siren"},
+    "active=false,facing=east": {"model": "naturaldisasters:block/tornado_siren"},
+    "active=false,facing=south": {"model": "naturaldisasters:block/tornado_siren"},
+    "active=false,facing=west": {"model": "naturaldisasters:block/tornado_siren"},
+    "active=true,facing=north": {"model": "naturaldisasters:block/tornado_siren_active"},
+    "active=true,facing=east": {"model": "naturaldisasters:block/tornado_siren_active"},
+    "active=true,facing=south": {"model": "naturaldisasters:block/tornado_siren_active"},
+    "active=true,facing=west": {"model": "naturaldisasters:block/tornado_siren_active"}
   }
 }

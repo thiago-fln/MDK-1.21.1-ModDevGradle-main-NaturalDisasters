@@ -30,21 +30,6 @@ public class ElRenoEntity extends MultivortexEntity {
     }
 
     @Override
-    public float coreMultiplier() {
-        return 2.3f;
-    }
-
-    @Override
-    public float radiusProfile(double t) {
-        return (float) (0.9 + 1.4 * Math.pow(t, 1.8));
-    }
-
-    @Override
-    public float swayFactor() {
-        return 0.35f;
-    }
-
-    @Override
     protected int minSubVortices() {
         return 4;
     }

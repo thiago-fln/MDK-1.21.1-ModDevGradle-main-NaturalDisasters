@@ -163,6 +163,7 @@ public class Tsunami {
             BlockPos pos = new BlockPos(x, topY, z);
             BlockState s = level.getBlockState(pos);
             if (s.isAir() || s.liquid() || s.hasBlockEntity() || s.getDestroySpeed(level, pos) < 0) continue;
+            if (s.is(com.naturaldisasters.registry.ModTags.DISASTER_PROOF) || s.is(com.naturaldisasters.registry.ModTags.WAVE_PROOF)) continue;
             float res = s.getBlock().getExplosionResistance();
             boolean flimsy = s.canBeReplaced() || s.getCollisionShape(level, pos).isEmpty() || s.is(BlockTags.LEAVES) || res <= 0.5f;
             if (flimsy) level.destroyBlock(pos, false);

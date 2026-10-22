@@ -8,6 +8,7 @@ import com.naturaldisasters.client.particle.ParticleSprites;
 import com.naturaldisasters.client.particle.WindParticle;
 import com.naturaldisasters.client.render.StormCloudRenderer;
 import com.naturaldisasters.client.sound.SandstormSound;
+import com.naturaldisasters.client.sound.HurricaneSound;
 import com.naturaldisasters.client.sound.TsunamiSound;
 import com.naturaldisasters.registry.ModRegistry;
 import net.minecraft.client.Minecraft;
@@ -30,14 +31,19 @@ import net.neoforged.neoforge.client.event.ViewportEvent;
 public final class ClientGameEvents {
     private static SandstormSound sandstormSound;
     private static TsunamiSound tsunamiSound;
+    private static HurricaneSound hurricaneSound;
 
     private ClientGameEvents() {}
 
     @SubscribeEvent
     static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
+        while (NaturalDisastersClient.OPEN_SETTINGS.consumeClick()) {
+            mc.setScreen(new com.naturaldisasters.client.screen.SettingsScreen(mc.screen));
+        }
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null) return;
+        Perf.tick();
         MobEffectInstance sand = player.getEffect(ModRegistry.SAND_BLINDNESS);
         ClientWeatherState.tick(sand != null, sand == null ? 0 : sand.getAmplifier());
 
@@ -47,6 +53,18 @@ public final class ClientGameEvents {
             mc.getSoundManager().play(tsunamiSound);
         }
 
+        boolean exposed = mc.level.canSeeSky(BlockPos.containing(player.getX(), player.getEyeY(), player.getZ()));
+        float sinceSync = Math.max(0f, Math.min(60f, mc.level.getGameTime() - ClientWeatherState.lastSyncTime));
+        ClientWeatherState.tickHurricane(player.getX(), player.getZ(), exposed, sinceSync);
+        float wind = ClientWeatherState.hurricaneWind;
+        if (wind > 0.03f && !mc.isPaused()) {
+            if (hurricaneSound == null || hurricaneSound.isStopped()) {
+                hurricaneSound = new HurricaneSound();
+                mc.getSoundManager().play(hurricaneSound);
+            }
+            if (exposed) spawnHurricaneRain(mc, player, wind);
+        }
+
         float fog = ClientWeatherState.sandFog;
         if (fog > 0.02f && !mc.isPaused()) {
             if (sandstormSound == null || sandstormSound.isStopped()) {
@@ -54,6 +72,22 @@ public final class ClientGameEvents {
                 mc.getSoundManager().play(sandstormSound);
             }
             spawnSandParticles(mc, player, fog);
+        }
+    }
+
+    /** Sheets of rain driven sideways by the hurricane wind. */
+    private static void spawnHurricaneRain(Minecraft mc, LocalPlayer player, float wind) {
+        if (ParticleSprites.SPRAY == null) return;
+        RandomSource r = player.getRandom();
+        double wx = ClientWeatherState.hurricaneDirX, wz = ClientWeatherState.hurricaneDirZ;
+        int count = Perf.take(Math.round(60 * wind * ClientConfig.PARTICLE_DENSITY.get().floatValue()));
+        for (int i = 0; i < count; i++) {
+            double x = player.getX() + (r.nextDouble() - 0.5) * 28 - wx * 8;
+            double y = player.getY() + (r.nextDouble() - 0.2) * 10;
+            double z = player.getZ() + (r.nextDouble() - 0.5) * 28 - wz * 8;
+            double speed = 0.8 + wind * 1.6 + r.nextDouble() * 0.4;
+            mc.particleEngine.add(new WindParticle(mc.level, x, y, z, wx * speed, -0.35 - r.nextDouble() * 0.2, wz * speed,
+                    ParticleSprites.SPRAY, 0.75f, 0.8f, 0.88f, 0.12f));
         }
     }
 
@@ -107,7 +141,17 @@ public final class ClientGameEvents {
             event.setCanceled(true);
             return;
         }
-        float fog = ClientWeatherState.sandFog((float) event.getPartialTick());
+        float partial = (float) event.getPartialTick();
+        float storm = ClientWeatherState.hurricaneWind(partial);
+        if (storm > 0.02f && storm > ClientWeatherState.sandFog(partial)) {
+            float far = 64f - ClientWeatherState.hurricaneCategory * 8f;
+            event.setNearPlaneDistance(Mth.lerp(storm, event.getNearPlaneDistance(), 0f));
+            event.setFarPlaneDistance(Mth.lerp(Math.min(1f, storm * 1.3f), event.getFarPlaneDistance(), far));
+            event.setFogShape(FogShape.SPHERE);
+            event.setCanceled(true);
+            return;
+        }
+        float fog = ClientWeatherState.sandFog(partial);
         if (fog <= 0.001f) return;
         float target = ClientWeatherState.sandAmplifier >= 1 ? 3.5f : 7f;
         event.setNearPlaneDistance(Mth.lerp(fog, event.getNearPlaneDistance(), 0f));
@@ -124,7 +168,16 @@ public final class ClientGameEvents {
             event.setBlue(0.5f);
             return;
         }
-        float fog = ClientWeatherState.sandFog((float) event.getPartialTick());
+        float partial = (float) event.getPartialTick();
+        float storm = ClientWeatherState.hurricaneWind(partial);
+        if (storm > 0.02f && storm > ClientWeatherState.sandFog(partial)) {
+            float f = Math.min(1f, storm * 1.3f);
+            event.setRed(Mth.lerp(f, event.getRed(), 0.36f));
+            event.setGreen(Mth.lerp(f, event.getGreen(), 0.38f));
+            event.setBlue(Mth.lerp(f, event.getBlue(), 0.42f));
+            return;
+        }
+        float fog = ClientWeatherState.sandFog(partial);
         if (fog <= 0.001f) return;
         event.setRed(Mth.lerp(fog, event.getRed(), 0.78f));
         event.setGreen(Mth.lerp(fog, event.getGreen(), 0.66f));
@@ -141,5 +194,6 @@ public final class ClientGameEvents {
         ClientWeatherState.reset();
         sandstormSound = null;
         tsunamiSound = null;
+        hurricaneSound = null;
     }
 }

@@ -7,9 +7,9 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 
 /**
- * Centre of a 3 x 0.5 x 3 flood unit. Its model is three blocks wide; only the faces that are actually exposed
- * (top surface, sides facing a lower or dry neighbour) are drawn, so stacked and adjacent units look like one
- * continuous body of water instead of a pile of translucent boxes.
+ * Centre of a 3 x 0.5 x 3 flood unit. Every flood cell renders itself (faces between flood blocks are hidden), so
+ * the water stays visible even when the centre of a unit is blocked by a tree trunk or other obstacle.
+ * TOP / sides record which faces of the unit are exposed.
  */
 public class FloodBlock extends AbstractFloodBlock {
     public static final BooleanProperty TOP = BooleanProperty.create("top");

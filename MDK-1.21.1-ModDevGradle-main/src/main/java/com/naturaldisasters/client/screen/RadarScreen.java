@@ -128,6 +128,18 @@ public class RadarScreen extends AbstractContainerScreen<RadarMenu> {
             }
             v = (float) (1 - (1 - v) * (1 - Math.min(1, val)));
         }
+        for (WeatherSyncPayload.Cyclone h : w.hurricanes()) {
+            double hx = h.x() + h.vx() * since, hz = h.z() + h.vz() * since;
+            double dx = wx - hx, dz = wz - hz, d = Math.sqrt(dx * dx + dz * dz);
+            if (d > h.radius() || d < h.eye()) continue; // the eye shows up as a hole
+            double dir = h.southern() ? -1 : 1;
+            double spiral = 0.5 + 0.5 * Math.sin(3 * Math.atan2(dz, dx) * dir - Math.log(d / h.eye()) * 3.6 + time * 0.01);
+            double outer = Math.pow(1 - d / h.radius(), 0.7);
+            double wall = Math.exp(-Math.pow((d - h.eye() * 1.4) / (h.eye() * 0.6), 2));
+            double strength = Math.min(1, 0.4 + h.intensity() / 6);
+            double val = Math.max(wall * strength, outer * spiral * 0.75 * strength);
+            v = (float) (1 - (1 - v) * (1 - Math.min(1, val)));
+        }
         for (WeatherSyncPayload.Tornado t : w.tornadoes()) {
             double dx = wx - t.x(), dz = wz - t.z();
             double d2 = (dx * dx + dz * dz) / 196.0;
@@ -246,6 +258,20 @@ public class RadarScreen extends AbstractContainerScreen<RadarMenu> {
             int color = ((int) (time / 8)) % 2 == 0 ? 0xFFFF3030 : 0xFFAA0000;
             g.renderOutline(px - half, py - half, half * 2, half * 2, color);
         }
+        for (WeatherSyncPayload.Vent v : w.volcanoes()) {
+            int vx = mx + MAP / 2 + Math.round((v.x() - c.getX()) * scale);
+            int vz = my + MAP / 2 + Math.round((v.z() - c.getZ()) * scale);
+            boolean active = v.phase() >= com.naturaldisasters.disaster.Volcano.Phase.TREMOR.ordinal()
+                    && v.phase() <= com.naturaldisasters.disaster.Volcano.Phase.LAVA.ordinal();
+            int color = active ? (((int) (time / 5)) % 2 == 0 ? 0xFFFF6A00 : 0xFFFFD000) : 0xFF9A8E80;
+            for (int k = 0; k < 5; k++) g.fill(vx - k, vz - 2 + k, vx + k + 1, vz - 1 + k, color);
+        }
+        for (WeatherSyncPayload.Cyclone h : w.hurricanes()) {
+            int hx = mx + MAP / 2 + Math.round((h.x() + h.vx() * since - c.getX()) * scale);
+            int hz = my + MAP / 2 + Math.round((h.z() + h.vz() * since - c.getZ()) * scale);
+            String label = h.category() == 0 ? "TS" : "H" + h.category();
+            g.drawString(font, label, hx - font.width(label) / 2, hz - 4, 0xFFFF77FF, true);
+        }
         for (WeatherSyncPayload.Wave wave : w.tsunamis()) {
             double wx = wave.x() + wave.dirX() * wave.speed() * since, wz = wave.z() + wave.dirZ() * wave.speed() * since;
             int steps = Math.max(8, (int) (wave.width() * scale));
@@ -357,6 +383,25 @@ public class RadarScreen extends AbstractContainerScreen<RadarMenu> {
                 yy += line;
                 break;
             }
+        }
+        for (WeatherSyncPayload.Vent v : w.volcanoes()) {
+            if (v.phase() < com.naturaldisasters.disaster.Volcano.Phase.TREMOR.ordinal()
+                    || v.phase() > com.naturaldisasters.disaster.Volcano.Phase.LAVA.ordinal()) continue;
+            double dx = v.x() - c.getX(), dz = v.z() - c.getZ();
+            if (dx * dx + dz * dz > r2) continue;
+            Component dir = Component.translatable(WeatherEngine.compassKey(c.getX(), c.getZ(), v.x(), v.z()));
+            g.drawString(font, Component.translatable("gui.naturaldisasters.radar.volcano", (int) Math.sqrt(dx * dx + dz * dz), dir),
+                    x, yy, 0xFFFF8A30, false);
+            yy += line;
+        }
+        for (WeatherSyncPayload.Cyclone h : w.hurricanes()) {
+            double dx = h.x() - c.getX(), dz = h.z() - c.getZ();
+            Component dir = Component.translatable(WeatherEngine.compassKey(c.getX(), c.getZ(), h.x(), h.z()));
+            Component text = h.category() == 0
+                    ? Component.translatable("gui.naturaldisasters.radar.tropical_storm", (int) Math.sqrt(dx * dx + dz * dz), dir)
+                    : Component.translatable("gui.naturaldisasters.radar.hurricane", h.category(), (int) Math.sqrt(dx * dx + dz * dz), dir);
+            g.drawString(font, text, x, yy, 0xFFFF77FF, false);
+            yy += line;
         }
         for (WeatherSyncPayload.Wave wave : w.tsunamis()) {
             double dx = wave.x() - c.getX(), dz = wave.z() - c.getZ();

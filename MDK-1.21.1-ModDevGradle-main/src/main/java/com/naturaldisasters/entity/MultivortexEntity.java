@@ -57,11 +57,15 @@ public class MultivortexEntity extends TornadoEntity {
 
     /** Angle (radians) of sub-vortex i. Uses game time so server physics and client rendering agree. */
     public float getSubVortexAngle(int i, float time) {
-        return time * 0.07f * spinDirection() + Mth.TWO_PI * i / getSubVortexCount() + getId() * 0.37f;
+        return time * 0.07f * spinDirection() + Mth.TWO_PI * i / Math.max(1, getSubVortexCount()) + getId() * 0.37f;
     }
 
     @Override
     protected void applyForces(ServerLevel level) {
+        if (getSubVortexCount() == 0) {
+            super.applyForces(level);
+            return;
+        }
         float time = level.getGameTime();
         applyVortex(level, getX(), getZ(), getCoreRadius() * 0.9f, getPullRadius(), strength() * 0.75f);
         float sub = getSubVortexCore(), orbit = getSubOrbitRadius();
@@ -73,6 +77,10 @@ public class MultivortexEntity extends TornadoEntity {
 
     @Override
     protected void destroyBlocks(ServerLevel level) {
+        if (getSubVortexCount() == 0) {
+            super.destroyBlocks(level);
+            return;
+        }
         double rate = Config.DESTRUCTION_RATE.get() * getScale();
         int mainBudget = (int) ((2 + getIntensity() * 3) * rate);
         destroyArea(level, getX(), getZ(), getCoreRadius(), mainBudget, destroyPower(0));

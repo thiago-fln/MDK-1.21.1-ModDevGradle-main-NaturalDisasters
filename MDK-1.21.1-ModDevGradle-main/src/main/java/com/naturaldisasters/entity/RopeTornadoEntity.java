@@ -13,19 +13,4 @@ public class RopeTornadoEntity extends TornadoEntity {
     public TornadoVariant getVariant() {
         return TornadoVariant.ROPE;
     }
-
-    @Override
-    public float coreMultiplier() {
-        return 0.4f;
-    }
-
-    @Override
-    public float radiusProfile(double t) {
-        return (float) (0.45 + 1.4 * Math.pow(t, 3.5));
-    }
-
-    @Override
-    public float swayFactor() {
-        return 2.2f;
-    }
 }

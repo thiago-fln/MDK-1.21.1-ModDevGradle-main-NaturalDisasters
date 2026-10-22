@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": ["PGP", "PCP", "PRP"],
+  "key": {"P": {"tag": "minecraft:planks"}, "G": {"item": "minecraft:glass_pane"}, "C": {"item": "minecraft:compass"}, "R": {"item": "minecraft:redstone"}},
+  "result": {"id": "naturaldisasters:barometer", "count": 1}
+}
