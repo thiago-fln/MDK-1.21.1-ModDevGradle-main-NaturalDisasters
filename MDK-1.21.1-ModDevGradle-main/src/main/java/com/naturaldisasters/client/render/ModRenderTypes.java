@@ -34,7 +34,7 @@ public final class ModRenderTypes extends RenderType {
             "naturaldisasters_cloud", DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS, 262144, false, false,
             CompositeState.builder()
                     .setShaderState(POSITION_TEX_COLOR)
-                    .setTextureState(new TextureStateShard(texture, false, false))
+                    .setTextureState(new TextureStateShard(texture, true, false)) // smooth: puffs are drawn far larger than the texture
                     .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
                     .setCullState(NO_CULL)
                     .setWriteMaskState(COLOR_WRITE)

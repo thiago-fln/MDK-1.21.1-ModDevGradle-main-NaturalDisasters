@@ -465,20 +465,23 @@ public final class StormCloudRenderer {
                 float size = 9 + rnd.nextFloat() * 6 + tr * 0.1f;
                 float shade = (0.42f + k * 0.07f) * (0.92f + rnd.nextFloat() * 0.12f);
                 double px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d;
-                addFlat(cam, px, ty + rnd.nextFloat(), pz, size * 2.2f, size * 0.42f, sky, shade, 0.85f * fade, rnd);
-                addFlat(cam, px, ty - 1.8, pz, size * 2.0f, size * 0.34f, sky, shade * 0.7f, 0.8f * fade, rnd);
+                // upright bands keep their vertical axis: thin layers from the side, nearly edge-on from below
+                // (camera-facing flattened puffs merged into one solid disc when seen from underneath)
+                float bandAlpha = (small ? 0.55f : 0.8f) * fade;
+                addUpright(cam, px, ty + rnd.nextFloat(), pz, size * 1.1f, size * 0.2f, sky, shade, bandAlpha, rnd);
+                addUpright(cam, px, ty - 1.8, pz, size, size * 0.16f, sky, shade * 0.7f, bandAlpha * 0.9f, rnd);
             }
         }
 
         // 2) lowering: dark vapour merging the top of the funnel smoothly into the cloud base
-        int lowering = (int) (26 * q);
+        int lowering = (int) ((small ? 12 : 26) * q);
         for (int i = 0; i < lowering; i++) {
             double tt = 0.72 + rnd.nextDouble() * 0.28;
             Vec3 o = t.funnelOffset(tt, time);
             float r = t.funnelRadius(tt) * (0.9f + rnd.nextFloat() * 0.5f);
             double a = rnd.nextDouble() * Mth.TWO_PI + time * spin * dir * 0.06f;
-            float size = r * 0.9f + 4f;
-            float alpha = (0.25f + 0.6f * (float) ((tt - 0.72) / 0.28)) * fade;
+            float size = Math.min(10f, r * 0.6f + 2.5f); // hugs the funnel instead of forming a ball under thin funnels
+            float alpha = (0.2f + 0.45f * (float) ((tt - 0.72) / 0.28)) * fade;
             add(cam, x + o.x + Math.cos(a) * r, y + tt * height, z + o.z + Math.sin(a) * r, size * 1.2f, size,
                     sky, 0.42f + rnd.nextFloat() * 0.08f, alpha, rnd);
         }
