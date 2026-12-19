@@ -281,6 +281,24 @@ public class RadarScreen extends AbstractContainerScreen<RadarMenu> {
                         az + Math.round(wave.dirZ() * k) + 1, color);
             }
         }
+        for (WeatherSyncPayload.Front f : w.fronts()) {
+            // the weather-map symbol: a blue line with triangles pointing the way the front moves
+            double fx = f.x() + f.dirX() * f.speed() * since, fz = f.z() + f.dirZ() * f.speed() * since;
+            int half = (int) (RadarMenu.RADIUS * 1.5f);
+            for (int k = -half; k <= half; k += 2) {
+                int px = mx + MAP / 2 + (int) Math.round((fx - f.dirZ() * k - c.getX()) * scale);
+                int py = my + MAP / 2 + (int) Math.round((fz + f.dirX() * k - c.getZ()) * scale);
+                g.fill(px - 1, py - 1, px + 1, py + 1, 0xFF2F7BFF);
+                if (Math.floorMod(k, 60) == 0) {
+                    for (int t = 1; t <= 4; t++) {
+                        int w2 = 4 - t;
+                        int tx = px + Math.round(f.dirX() * t), ty = py + Math.round(f.dirZ() * t);
+                        g.fill(tx - Math.round(Math.abs(f.dirZ()) * w2) - 1, ty - Math.round(Math.abs(f.dirX()) * w2) - 1,
+                                tx + Math.round(Math.abs(f.dirZ()) * w2) + 1, ty + Math.round(Math.abs(f.dirX()) * w2) + 1, 0xFF2F7BFF);
+                    }
+                }
+            }
+        }
         g.disableScissor();
     }
 
@@ -394,6 +412,13 @@ public class RadarScreen extends AbstractContainerScreen<RadarMenu> {
                     ? Component.translatable("gui.naturaldisasters.radar.tropical_storm", (int) Math.sqrt(dx * dx + dz * dz), dir)
                     : Component.translatable("gui.naturaldisasters.radar.hurricane", h.category(), (int) Math.sqrt(dx * dx + dz * dz), dir);
             g.text(font, text, x, yy, 0xFFFF77FF, false);
+            yy += line;
+        }
+        for (WeatherSyncPayload.Front f : w.fronts()) {
+            double dx = f.x() - c.getX(), dz = f.z() - c.getZ();
+            Component dir = Component.translatable(WeatherEngine.compassKey(c.getX(), c.getZ(), f.x(), f.z()));
+            g.text(font, Component.translatable("gui.naturaldisasters.radar.front", (int) Math.sqrt(dx * dx + dz * dz), dir),
+                    x, yy, 0xFF5A9BFF, false);
             yy += line;
         }
         for (WeatherSyncPayload.Wave wave : w.tsunamis()) {

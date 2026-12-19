@@ -1,6 +1,7 @@
 {
   "values": [
     "naturaldisasters:weather_radar",
+    "naturaldisasters:disasters_machine",
     "naturaldisasters:tornado_siren",
     "naturaldisasters:anemometer",
     "naturaldisasters:reinforced_concrete",

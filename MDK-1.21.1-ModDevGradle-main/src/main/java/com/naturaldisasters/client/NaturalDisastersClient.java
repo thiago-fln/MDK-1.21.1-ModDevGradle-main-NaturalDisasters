@@ -65,15 +65,15 @@ public class NaturalDisastersClient {
         });
     }
 
-    /** Flood water takes the biome's water colour, pulled towards grey-blue like a murky flood. */
+    /** Flood water: the biome's water colour turned muddy brown-green, like real floodwater full of silt. */
     @SubscribeEvent
     static void onBlockColors(RegisterColorHandlersEvent.Block event) {
         event.register((state, getter, pos, tint) -> {
             int c = getter != null && pos != null ? BiomeColors.getAverageWaterColor(getter, pos) : 0x3F76E4;
             int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
-            r = (int) (r * 0.6f + 0x9F * 0.4f);
-            g = (int) (g * 0.6f + 0xB2 * 0.4f);
-            b = (int) (b * 0.6f + 0xBF * 0.4f);
+            r = (int) (r * 0.25f + 0x8E * 0.75f);
+            g = (int) (g * 0.25f + 0x86 * 0.75f);
+            b = (int) (b * 0.25f + 0x5E * 0.75f);
             return (r << 16) | (g << 8) | b;
         }, ModRegistry.FLOOD_BLOCK.get(), ModRegistry.FLOOD_FILLER.get());
     }

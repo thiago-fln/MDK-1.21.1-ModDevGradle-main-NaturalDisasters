@@ -11,8 +11,9 @@ public final class FunnelMesh {
 
     public static void vertex(VertexConsumer vc, PoseStack.Pose pose, float x, float y, float z,
                               float r, float g, float b, float a, float u, float v, int light, float nx, float ny, float nz) {
+        // colours are packed into bytes: anything above 1 would wrap around to black, so clamp
         vc.addVertex(pose, x, y, z)
-                .setColor(r, g, b, a)
+                .setColor(Mth.clamp(r, 0f, 1f), Mth.clamp(g, 0f, 1f), Mth.clamp(b, 0f, 1f), Mth.clamp(a, 0f, 1f))
                 .setUv(u, v)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(light)

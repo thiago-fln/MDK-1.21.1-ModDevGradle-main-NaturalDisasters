@@ -55,14 +55,17 @@ public final class WeatherEngine {
         data.earthquakes.removeIf(q -> !q.tick(level));
         data.tsunamis.removeIf(t -> !t.tick(level, data.flood, data::newId));
         data.hurricanes.removeIf(h -> !h.tick(level, data.flood, data::newId));
+        data.fronts.removeIf(f -> !f.tick());
         for (Volcano v : data.volcanoesList) v.tick(level);
         data.sandstorms.removeIf(s -> !s.tick(level, data.windAngle, data.windSpeed));
         data.flood.tick(level, data.storms, data::newId);
 
         if (time % 20 == 0) {
             updateWind(data, level.getRandom());
+            // with the engine off only ordered storms (commands, the disaster machine) are in the list
+            updateStorms(level, data);
             if (Config.WEATHER_ENGINE.get()) {
-                updateStorms(level, data);
+                updateFronts(level, data);
                 controlVanillaWeather(level, data);
                 if (Config.STORM_ALERTS.get()) sendAlerts(level, data);
             }
@@ -82,6 +85,64 @@ public final class WeatherEngine {
         data.windAngle += (r.nextFloat() - 0.5f) * 0.03f;
         float target = 0.08f + (Mth.sin(data.windAngle * 3.1f) * 0.5f + 0.5f) * 0.12f;
         data.windSpeed += (target - data.windSpeed) * 0.02f;
+    }
+
+    // ------------------------------------------------------------------ cold fronts
+
+    /**
+     * Keeps a squall line of thunderstorms going along each front's leading edge near players, weakens the cells
+     * left behind in the cold air, and veers the wind to blow from behind the front once it has passed.
+     */
+    private static void updateFronts(ServerLevel level, DisasterData data) {
+        if (data.fronts.isEmpty()) return;
+        RandomSource r = level.getRandom();
+        for (ColdFront f : data.fronts) {
+            if (f.life() < 0.3f) continue;
+            boolean passed = false;
+            for (ServerPlayer p : level.players()) {
+                double px = p.getX(), pz = p.getZ();
+                if (!f.covers(px, pz)) continue;
+                double s = f.ahead(px, pz);
+                if (s < -50 && s > -800) passed = true;
+                if (s > 900 || s < -400) continue;
+                // the part of the front nearest the player and the squall-line cells along it
+                double fx = px - f.dirX * s, fz = pz - f.dirZ * s, mid = f.along(fx, fz);
+                int cells = 0;
+                for (StormSystem st : data.storms) {
+                    if (Math.abs(f.ahead(st.x, st.z)) < 120 && Math.abs(f.along(st.x, st.z) - mid) < 450) cells++;
+                }
+                if (cells < 3 && data.storms.size() < Config.MAX_STORMS.get() * 3) {
+                    double off = (r.nextDouble() - 0.5) * 800;
+                    double sx = fx - f.dirZ * off + f.dirX * 20, sz = fz + f.dirX * off + f.dirZ * 20;
+                    StormSystem st = spawnStorm(level, data, sx, sz, r.nextFloat() < 0.18f * f.strength, 0.55f + 0.4f * f.strength);
+                    st.energy = 0.35f + 0.2f * f.strength; // squall-line cells start as mature showers
+                    st.vx = f.dirX * f.speed;
+                    st.vz = f.dirZ * f.speed;
+                    st.updateDerived();
+                }
+            }
+            // cells left behind in the cold, stable air die out
+            for (StormSystem st : data.storms) {
+                if (f.covers(st.x, st.z) && f.ahead(st.x, st.z) < -180) st.energy = Math.max(0f, st.energy - 0.01f);
+            }
+            if (passed) {
+                // wind shift: behind the front the wind blows the way the front travels
+                double target = Math.atan2(f.dirZ, f.dirX);
+                float diff = (float) Math.atan2(Math.sin(target - data.windAngle), Math.cos(target - data.windAngle));
+                data.windAngle += diff * 0.03f;
+            }
+        }
+    }
+
+    /** A cold front {@code distance} blocks from the player, moving towards them (from the NW; from the SW in the south). */
+    public static ColdFront startColdFront(ServerLevel level, DisasterData data, double px, double pz, int distance, float strength) {
+        RandomSource r = level.getRandom();
+        double angle = (data.southern ? -Math.PI / 4 : Math.PI / 4) + (r.nextDouble() - 0.5) * 0.6;
+        ColdFront f = ColdFront.create(data.newId(), px - Math.cos(angle) * distance,
+                pz - Math.sin(angle) * distance, angle, strength, 30000 + r.nextInt(12000));
+        data.fronts.add(f);
+        data.setDirty();
+        return f;
     }
 
     // ------------------------------------------------------------------ storms
@@ -130,14 +191,18 @@ public final class WeatherEngine {
                 }
             }
 
-            Atmosphere.Reading air = Atmosphere.sample(level, s.x, s.z);
-            float cap = s.supercell ? s.potential : Math.min(s.potential, 0.5f);
-            float growth = (float) (0.0035f * growthMul * (0.4f + air.humidity()));
-            if (air.humidity() < 0.2f || air.temperature() < 4f) growth = -0.004f;
-            if (s.energy > cap) growth = -0.002f;
-            if (s.age > s.maxAge * 0.7f) growth = -0.006f;
-            if (tornado != null) growth = Math.max(growth, 0f);
-            s.energy = Mth.clamp(s.energy + growth, 0f, 1f);
+            if (s.scriptVariant >= 0) {
+                tickScript(level, s, tornado);
+            } else {
+                Atmosphere.Reading air = Atmosphere.sample(level, s.x, s.z);
+                float cap = s.supercell ? s.potential : Math.min(s.potential, 0.5f);
+                float growth = (float) (0.0035f * growthMul * (0.4f + air.humidity()));
+                if (air.humidity() < 0.2f || air.temperature() < 4f) growth = -0.004f;
+                if (s.energy > cap) growth = -0.002f;
+                if (s.age > s.maxAge * 0.7f) growth = -0.006f;
+                if (tornado != null) growth = Math.max(growth, 0f);
+                s.energy = Mth.clamp(s.energy + growth, 0f, 1f);
+            }
             s.updateDerived();
 
             if ((s.energy <= 0.01f && s.age > 600) || s.age > s.maxAge) {
@@ -149,6 +214,8 @@ public final class WeatherEngine {
                     && r.nextFloat() < 0.25f + s.energy * 0.6f) {
                 strikeLightning(level, s, r);
             }
+
+            if (s.scriptVariant >= 0) continue;
 
             // ordinary (non-supercell) thunderstorms occasionally drop a weak landspout
             if (!s.supercell && s.stage == StormStage.THUNDERSTORM && s.tornado == null && s.tornadoesSpawned == 0
@@ -189,6 +256,92 @@ public final class WeatherEngine {
             s.tornadoesSpawned++;
             reportTornado(level, t);
         }
+    }
+
+    /** How long an ordered tornado's storm shows its wall cloud, and then the tornado warning, before touchdown. */
+    public static final int SCRIPT_WALL_CLOUD = 400, SCRIPT_WARNING = 400;
+
+    /**
+     * A supercell parked over (x, z) that goes through the whole tornado sequence: wall cloud, tornado warning, and
+     * then the ordered tornado lowering out of the cloud and heading for (targetX, targetZ).
+     */
+    public static StormSystem startTornadoStorm(ServerLevel level, DisasterData data, double x, double z, TornadoVariant variant,
+                                                TornadoVariant fireShape, float intensity, double targetX, double targetZ) {
+        StormSystem s = spawnStorm(level, data, x, z, true, 1f);
+        s.vx = s.vz = 0; // stays put until the tornado drags it along
+        s.energy = StormStage.WALL_CLOUD.threshold + 0.02f;
+        s.maxAge = 40000;
+        s.scriptVariant = variant.ordinal();
+        s.scriptShape = fireShape == null ? -1 : fireShape.ordinal();
+        s.scriptIntensity = intensity;
+        s.targetX = targetX;
+        s.targetZ = targetZ;
+        s.updateDerived();
+        alertScripted(level, s);
+        data.setDirty();
+        return s;
+    }
+
+    /** Ordered tornado: holds the storm in its current stage until the next one is due, then touches down. */
+    private static void tickScript(ServerLevel level, StormSystem s, TornadoEntity tornado) {
+        if (s.tornadoesSpawned > 0) {
+            if (tornado == null) s.scriptVariant = -1; // it has roped out: from now on an ordinary storm
+            return;
+        }
+        s.scriptTicks += 20;
+        boolean warning = s.scriptTicks >= SCRIPT_WALL_CLOUD;
+        s.energy = warning ? StormStage.TORNADO_WARNING.threshold + 0.05f : StormStage.WALL_CLOUD.threshold + 0.02f;
+        s.updateDerived();
+        alertScripted(level, s);
+        if (s.scriptTicks < SCRIPT_WALL_CLOUD + SCRIPT_WARNING) return;
+        if (!level.isPositionEntityTicking(BlockPos.containing(s.x, level.getSeaLevel(), s.z))) return;
+        TornadoVariant[] all = TornadoVariant.values();
+        TornadoVariant variant = all[Mth.clamp(s.scriptVariant, 0, all.length - 1)];
+        double dx = s.targetX - s.x, dz = s.targetZ - s.z;
+        double heading = dx * dx + dz * dz < 4 ? level.getRandom().nextDouble() * Math.PI * 2 : Math.atan2(dz, dx);
+        TornadoEntity t = TornadoEntity.spawn(level, variant, s.x, s.z, s.scriptIntensity, heading,
+                (int) (3000 * Config.TORNADO_LIFETIME.get()), s.id);
+        if (t == null) return;
+        if (t instanceof com.naturaldisasters.entity.FirenadoEntity fire && s.scriptShape >= 0) {
+            fire.setBaseShape(all[Mth.clamp(s.scriptShape, 0, all.length - 1)], level.getRandom());
+        }
+        s.tornado = t.getUUID();
+        s.tornadoesSpawned++;
+        reportTornado(level, t);
+    }
+
+    /** Wall cloud and tornado warning alerts of an ordered storm, sent to everyone within 1000 blocks. */
+    private static void alertScripted(ServerLevel level, StormSystem s) {
+        for (ServerPlayer p : level.players()) {
+            double d = Math.sqrt(s.distanceSqr(p.getX(), p.getZ()));
+            if (d > 1000) continue;
+            StormStage already = s.alerted.get(p.getUUID());
+            if (already != null && already.ordinal() >= s.stage.ordinal()) continue;
+            if (s.stage == StormStage.TORNADO_WARNING) alertTornadoWarning(p, s, d);
+            else if (s.stage == StormStage.WALL_CLOUD) alertWallCloud(p, s, d);
+        }
+    }
+
+    private static void alertTornadoWarning(ServerPlayer p, StormSystem s, double d) {
+        s.alerted.put(p.getUUID(), StormStage.TORNADO_WARNING);
+        Component dir = Component.translatable(compassKey(p.getX(), p.getZ(), s.x, s.z));
+        int dist = (int) d;
+        p.sendSystemMessage(Component.translatable("alert.naturaldisasters.tornado_warning", dist, dir)
+                .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+        p.connection.send(new ClientboundSetTitlesAnimationPacket(10, 70, 20));
+        p.connection.send(new ClientboundSetTitleTextPacket(Component.translatable("alert.naturaldisasters.tornado_warning.title")
+                .withStyle(ChatFormatting.RED, ChatFormatting.BOLD)));
+        p.connection.send(new ClientboundSetSubtitleTextPacket(Component.translatable("alert.naturaldisasters.tornado_warning.subtitle", dist, dir)
+                .withStyle(ChatFormatting.GOLD)));
+        com.naturaldisasters.util.Sounds.toPlayer(p, ModRegistry.WEATHER_ALERT.get(), SoundSource.MASTER, 1f, 1f);
+    }
+
+    private static void alertWallCloud(ServerPlayer p, StormSystem s, double d) {
+        s.alerted.put(p.getUUID(), StormStage.WALL_CLOUD);
+        Component dir = Component.translatable(compassKey(p.getX(), p.getZ(), s.x, s.z));
+        p.sendSystemMessage(Component.translatable("alert.naturaldisasters.wall_cloud", (int) d, dir)
+                .withStyle(ChatFormatting.YELLOW));
+        com.naturaldisasters.util.Sounds.toPlayer(p, ModRegistry.WEATHER_ALERT.get(), SoundSource.MASTER, 0.6f, 1.2f);
     }
 
     private static void spawnLandspout(ServerLevel level, DisasterData data, StormSystem s, RandomSource r) {
@@ -239,6 +392,10 @@ public final class WeatherEngine {
                     thunder |= h.category() >= 1;
                 }
             }
+            for (ColdFront f : data.fronts) {
+                rain |= f.raining(p.getX(), p.getZ());
+                thunder |= f.thundering(p.getX(), p.getZ());
+            }
             for (StormSystem s : data.storms) {
                 double r = s.radius + 150;
                 double d2 = s.distanceSqr(p.getX(), p.getZ());
@@ -253,21 +410,25 @@ public final class WeatherEngine {
     }
 
     private static void sendAlerts(ServerLevel level, DisasterData data) {
+        for (ColdFront f : data.fronts) {
+            if (f.life() < 0.3f) continue;
+            for (ServerPlayer p : level.players()) {
+                double s = f.ahead(p.getX(), p.getZ());
+                if (!f.covers(p.getX(), p.getZ()) || s < 0 || s > 900 || !f.warned.add(p.getUUID())) continue;
+                double fx = p.getX() - f.dirX * s, fz = p.getZ() - f.dirZ * s;
+                Component dir = Component.translatable(compassKey(p.getX(), p.getZ(), fx, fz));
+                p.sendSystemMessage(Component.translatable("alert.naturaldisasters.cold_front", dir, (int) s, Math.round(11 * f.strength))
+                        .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
+                com.naturaldisasters.util.Sounds.toPlayer(p, ModRegistry.WEATHER_ALERT.get(), SoundSource.MASTER, 1f, 0.9f);
+            }
+        }
         for (Hurricane h : data.hurricanes) {
             if (h.category() < 1) continue;
             for (ServerPlayer p : level.players()) {
                 double dx = p.getX() - h.x, dz = p.getZ() - h.z;
                 double d = Math.sqrt(dx * dx + dz * dz);
-                if (d > h.radius + 500 || !h.warned.add(p.getUUID())) continue;
-                Component dir = Component.translatable(compassKey(p.getX(), p.getZ(), h.x, h.z));
-                p.sendSystemMessage(Component.translatable("alert.naturaldisasters.hurricane", h.category(), (int) d, dir)
-                        .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD));
-                p.connection.send(new ClientboundSetTitlesAnimationPacket(10, 80, 20));
-                p.connection.send(new ClientboundSetTitleTextPacket(Component.translatable("alert.naturaldisasters.hurricane.title", h.category())
-                        .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD)));
-                p.connection.send(new ClientboundSetSubtitleTextPacket(Component.translatable("alert.naturaldisasters.hurricane.subtitle", (int) d, dir)
-                        .withStyle(ChatFormatting.WHITE)));
-                com.naturaldisasters.util.Sounds.toPlayer(p, ModRegistry.WEATHER_ALERT.get(), SoundSource.MASTER, 1f, 0.8f);
+                if (d > h.radius + 500) continue;
+                alertHurricane(p, h);
             }
         }
         for (StormSystem s : data.storms) {
@@ -276,26 +437,37 @@ public final class WeatherEngine {
                 double d = Math.sqrt(s.distanceSqr(p.getX(), p.getZ()));
                 StormStage already = s.alerted.get(p.getUUID());
                 int alreadyOrd = already == null ? -1 : already.ordinal();
-                Component dir = Component.translatable(compassKey(p.getX(), p.getZ(), s.x, s.z));
-                int dist = (int) d;
                 if (s.stage == StormStage.TORNADO_WARNING && alreadyOrd < StormStage.TORNADO_WARNING.ordinal() && d < 600) {
-                    s.alerted.put(p.getUUID(), StormStage.TORNADO_WARNING);
-                    p.sendSystemMessage(Component.translatable("alert.naturaldisasters.tornado_warning", dist, dir)
-                            .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
-                    p.connection.send(new ClientboundSetTitlesAnimationPacket(10, 70, 20));
-                    p.connection.send(new ClientboundSetTitleTextPacket(Component.translatable("alert.naturaldisasters.tornado_warning.title")
-                            .withStyle(ChatFormatting.RED, ChatFormatting.BOLD)));
-                    p.connection.send(new ClientboundSetSubtitleTextPacket(Component.translatable("alert.naturaldisasters.tornado_warning.subtitle", dist, dir)
-                            .withStyle(ChatFormatting.GOLD)));
-                    com.naturaldisasters.util.Sounds.toPlayer(p, ModRegistry.WEATHER_ALERT.get(), SoundSource.MASTER, 1f, 1f);
+                    alertTornadoWarning(p, s, d);
                 } else if (s.stage == StormStage.WALL_CLOUD && alreadyOrd < StormStage.WALL_CLOUD.ordinal() && d < 450) {
-                    s.alerted.put(p.getUUID(), StormStage.WALL_CLOUD);
-                    p.sendSystemMessage(Component.translatable("alert.naturaldisasters.wall_cloud", dist, dir)
-                            .withStyle(ChatFormatting.YELLOW));
-                    com.naturaldisasters.util.Sounds.toPlayer(p, ModRegistry.WEATHER_ALERT.get(), SoundSource.MASTER, 0.6f, 1.2f);
+                    alertWallCloud(p, s, d);
                 }
             }
         }
+    }
+
+    /** Hurricane warning (chat, title and alert sound), sent once per player and hurricane. */
+    public static void alertHurricane(ServerPlayer p, Hurricane h) {
+        if (!h.warned.add(p.getUUID())) return;
+        int d = (int) Math.sqrt(h.distanceSqr(p.getX(), p.getZ()));
+        Component dir = Component.translatable(compassKey(p.getX(), p.getZ(), h.x, h.z));
+        p.sendSystemMessage(Component.translatable("alert.naturaldisasters.hurricane", h.category(), d, dir)
+                .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD));
+        p.connection.send(new ClientboundSetTitlesAnimationPacket(10, 80, 20));
+        p.connection.send(new ClientboundSetTitleTextPacket(Component.translatable("alert.naturaldisasters.hurricane.title", h.category())
+                .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD)));
+        p.connection.send(new ClientboundSetSubtitleTextPacket(Component.translatable("alert.naturaldisasters.hurricane.subtitle", d, dir)
+                .withStyle(ChatFormatting.WHITE)));
+        com.naturaldisasters.util.Sounds.toPlayer(p, ModRegistry.WEATHER_ALERT.get(), SoundSource.MASTER, 1f, 0.8f);
+    }
+
+    /** Big on-screen warning with a chat line and the alert sound (volcano and other machine warnings). */
+    public static void alertTitle(ServerPlayer p, Component title, Component subtitle, Component chat, ChatFormatting colour, float pitch) {
+        p.sendSystemMessage(chat.copy().withStyle(colour, ChatFormatting.BOLD));
+        p.connection.send(new ClientboundSetTitlesAnimationPacket(10, 80, 20));
+        p.connection.send(new ClientboundSetTitleTextPacket(title.copy().withStyle(colour, ChatFormatting.BOLD)));
+        p.connection.send(new ClientboundSetSubtitleTextPacket(subtitle.copy().withStyle(ChatFormatting.WHITE)));
+        com.naturaldisasters.util.Sounds.toPlayer(p, ModRegistry.WEATHER_ALERT.get(), SoundSource.MASTER, 1f, pitch);
     }
 
     public static String compassKey(double fromX, double fromZ, double toX, double toZ) {
@@ -319,14 +491,21 @@ public final class WeatherEngine {
                     Atmosphere.FrontAnalysis fa = Atmosphere.analyzeFronts(level, px, pz);
                     double freq = Config.STORM_FREQUENCY.get();
                     float enso = data.ensoStrength(level);
-                    double superChance = freq * fa.instability() * 0.06 * data.enso.supercellFactor(enso, data.southern);
+                    // unstable air mostly builds ordinary thunderstorms; only about one convective storm in three
+                    // organises into a supercell (fewer in calm air, more in very unstable air)
+                    float instability = fa.instability();
+                    double superChance = freq * instability * instability * 0.03 * data.enso.supercellFactor(enso, data.southern);
+                    double stormChance = freq * instability * 0.04;
                     double rainChance = freq * fa.avgHumidity() * 0.025 * data.enso.rainFactor(enso, data.southern);
                     double roll = r.nextDouble();
                     if (roll < superChance) {
                         Vec3 pos = upwindSpawn(data, px, pz, r);
-                        float potential = 0.7f + fa.instability() * 0.3f + r.nextFloat() * 0.1f;
+                        float potential = 0.7f + instability * 0.3f + r.nextFloat() * 0.1f;
                         spawnStorm(level, data, pos.x, pos.z, true, potential);
-                    } else if (roll < superChance + rainChance) {
+                    } else if (roll < superChance + stormChance) {
+                        Vec3 pos = upwindSpawn(data, px, pz, r);
+                        spawnStorm(level, data, pos.x, pos.z, false, 0.5f + instability * 0.15f);
+                    } else if (roll < superChance + stormChance + rainChance) {
                         Vec3 pos = upwindSpawn(data, px, pz, r);
                         spawnStorm(level, data, pos.x, pos.z, false, 0.3f + fa.avgHumidity() * 0.25f);
                     }
@@ -341,7 +520,7 @@ public final class WeatherEngine {
                 Earthquake quake = startEarthquake(level, data, c, magnitude);
                 // strong quakes near the sea can set off a tsunami
                 if (Config.TSUNAMIS.get() && quake.magnitude >= 6.5f && r.nextFloat() < (quake.magnitude - 6f) / 3f) {
-                    startTsunami(level, data, p, (quake.magnitude - 6f) * 5f + 4f, 320, 260);
+                    startTsunami(level, data, px, pz, (quake.magnitude - 6f) * 5f + 4f, 320, 260);
                 }
             }
 
@@ -355,8 +534,14 @@ public final class WeatherEngine {
                 };
                 if (r.nextDouble() < Config.HURRICANE_CHANCE.get() * disasters * ensoFactor) {
                     float potential = 1f + (float) Math.min(4.9, -Math.log(1 - r.nextDouble()) * 1.6);
-                    startHurricane(level, data, p, potential, 900 + r.nextInt(500), false);
+                    startHurricane(level, data, px, pz, potential, 900 + r.nextInt(500), false);
                 }
+            }
+
+            // cold fronts sweep in from upwind every so often
+            if (Config.COLD_FRONTS.get() && data.fronts.isEmpty() && data.forced(level) == ForcedWeather.AUTO
+                    && r.nextDouble() < Config.COLD_FRONT_CHANCE.get() * disasters) {
+                startColdFront(level, data, px, pz, 1100 + r.nextInt(600), 0.4f + r.nextFloat() * 0.6f);
             }
 
             // undersea earthquake: felt weakly on the coast, then the wave arrives
@@ -364,7 +549,7 @@ public final class WeatherEngine {
                     && nearOcean(level, px, pz)) {
                 float magnitude = 7f + r.nextFloat() * 2f;
                 int distance = 260 + r.nextInt(160);
-                Tsunami wave = startTsunami(level, data, p, (magnitude - 6f) * 5f + 4f, distance, 260);
+                Tsunami wave = startTsunami(level, data, px, pz, (magnitude - 6f) * 5f + 4f, distance, 260);
                 if (wave != null) {
                     startEarthquake(level, data, BlockPos.containing(wave.originX, level.getSeaLevel() - 20, wave.originZ), magnitude);
                 }
@@ -412,7 +597,7 @@ public final class WeatherEngine {
      * Starts a tsunami in the nearest ocean around a player, {@code distance} blocks away, heading for the player.
      * @return the tsunami, or null if there is no ocean nearby
      */
-    public static Tsunami startTsunami(ServerLevel level, DisasterData data, ServerPlayer player, float height,
+    public static Tsunami startTsunami(ServerLevel level, DisasterData data, double px, double pz, float height,
                                        int distance, float width) {
         // try the requested distance, then closer, then further away (small seas, wide oceans)
         double bestAngle = Double.NaN;
@@ -423,8 +608,8 @@ public final class WeatherEngine {
                 double a = i / 48.0 * Math.PI * 2;
                 boolean open = true;
                 for (double f : new double[]{1.0, 0.85, 1.15}) {
-                    BlockPos pos = BlockPos.containing(player.getX() + Math.cos(a) * distance * f, level.getSeaLevel(),
-                            player.getZ() + Math.sin(a) * distance * f);
+                    BlockPos pos = BlockPos.containing(px + Math.cos(a) * distance * f, level.getSeaLevel(),
+                            pz + Math.sin(a) * distance * f);
                     if (!level.getBiome(pos).is(net.minecraft.tags.BiomeTags.IS_OCEAN)) open = false;
                 }
                 if (open) bestAngle = a;
@@ -432,7 +617,7 @@ public final class WeatherEngine {
             if (!Double.isNaN(bestAngle)) break;
         }
         if (Double.isNaN(bestAngle)) return null;
-        double ox = player.getX() + Math.cos(bestAngle) * distance, oz = player.getZ() + Math.sin(bestAngle) * distance;
+        double ox = px + Math.cos(bestAngle) * distance, oz = pz + Math.sin(bestAngle) * distance;
         Tsunami t = Tsunami.create(data.newId(), ox, oz, -Math.cos(bestAngle), -Math.sin(bestAngle), width, height,
                 level.getSeaLevel() - 1);
         data.tsunamis.add(t);
@@ -456,15 +641,15 @@ public final class WeatherEngine {
      * Forms a hurricane over the nearest open ocean {@code distance} blocks from the player, heading towards them.
      * {@code mature} hurricanes start at their full strength (command), natural ones grow from a tropical storm.
      */
-    public static Hurricane startHurricane(ServerLevel level, DisasterData data, ServerPlayer player, float potential,
+    public static Hurricane startHurricane(ServerLevel level, DisasterData data, double px, double pz, float potential,
                                            int distance, boolean mature) {
         for (double scale : new double[]{1.0, 0.6, 0.35}) {
             int dist = (int) (distance * scale);
             for (int i = 0; i < 32; i++) {
                 double a = i / 32.0 * Math.PI * 2;
-                double ox = player.getX() + Math.cos(a) * dist, oz = player.getZ() + Math.sin(a) * dist;
+                double ox = px + Math.cos(a) * dist, oz = pz + Math.sin(a) * dist;
                 if (!level.getBiome(BlockPos.containing(ox, level.getSeaLevel(), oz)).is(net.minecraft.tags.BiomeTags.IS_OCEAN)) continue;
-                float heading = (float) Math.atan2(player.getZ() - oz, player.getX() - ox);
+                float heading = (float) Math.atan2(pz - oz, px - ox);
                 Hurricane h = Hurricane.create(data.newId(), ox, oz, potential, data.southern, heading, level.getRandom());
                 if (mature) h.intensity = h.potential;
                 data.hurricanes.add(h);
@@ -472,6 +657,44 @@ public final class WeatherEngine {
             }
         }
         return null;
+    }
+
+    /** Nearest ocean point within {@code maxDistance} blocks of (x, z), searched in rings moving outwards, or null. */
+    public static Vec3 nearestOcean(ServerLevel level, double x, double z, int maxDistance) {
+        for (int ring = 64; ring <= maxDistance; ring += 48) {
+            int n = Math.max(16, ring / 12);
+            for (int i = 0; i < n; i++) {
+                double a = i / (double) n * Math.PI * 2;
+                double ox = x + Math.cos(a) * ring, oz = z + Math.sin(a) * ring;
+                if (level.getBiome(BlockPos.containing(ox, level.getSeaLevel(), oz)).is(net.minecraft.tags.BiomeTags.IS_OCEAN)) {
+                    return new Vec3(ox, 0, oz);
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A mature hurricane over the nearest ocean within {@code maxDistance} blocks of (x, z), heading for that point.
+     * It forms a little further out at sea than the coast so it comes ashore. Null when there is no ocean in range.
+     */
+    public static Hurricane startHurricaneFromNearestOcean(ServerLevel level, DisasterData data, double x, double z,
+                                                           float potential, int maxDistance) {
+        Vec3 sea = nearestOcean(level, x, z, maxDistance);
+        if (sea == null) return null;
+        double dx = sea.x - x, dz = sea.z - z, len = Math.max(1, Math.sqrt(dx * dx + dz * dz));
+        double ox = sea.x, oz = sea.z;
+        for (int extra = 50; extra <= 300; extra += 50) {
+            double tx = sea.x + dx / len * extra, tz = sea.z + dz / len * extra;
+            if (!level.getBiome(BlockPos.containing(tx, level.getSeaLevel(), tz)).is(net.minecraft.tags.BiomeTags.IS_OCEAN)) break;
+            ox = tx;
+            oz = tz;
+        }
+        Hurricane h = Hurricane.create(data.newId(), ox, oz, potential, data.southern, (float) Math.atan2(z - oz, x - ox), level.getRandom());
+        h.intensity = h.potential;
+        data.hurricanes.add(h);
+        data.setDirty();
+        return h;
     }
 
     public static Sandstorm startSandstorm(ServerLevel level, DisasterData data, double x, double z) {
@@ -557,6 +780,13 @@ public final class WeatherEngine {
             for (Earthquake q : data.earthquakes) {
                 quakes.add(new WeatherSyncPayload.Zone(q.center.getX(), q.center.getZ(), q.feltRadius(), q.magnitude));
             }
+            List<WeatherSyncPayload.Front> fronts = new ArrayList<>();
+            for (ColdFront f : data.fronts) {
+                double s = f.ahead(px, pz);
+                if (!f.covers(px, pz) || Math.abs(s) > 2000) continue;
+                fronts.add(new WeatherSyncPayload.Front(f.id, (float) (px - f.dirX * s), (float) (pz - f.dirZ * s), (float) f.dirX,
+                        (float) f.dirZ, f.length, f.strength * f.life(), f.speed));
+            }
             Atmosphere.Reading air = Atmosphere.sample(level, px, pz);
             float pressure = air.pressure();
             for (StormSystem s : data.storms) {
@@ -566,7 +796,7 @@ public final class WeatherEngine {
             PacketDistributor.sendToPlayer(p, new WeatherSyncPayload(air.temperature(), air.humidity(), pressure,
                     data.windAngle, data.windSpeed, data.flood.levelAt(px, pz), storms, tornadoes, sand, quakes,
                     data.southern, data.enso.phase.ordinal(), data.ensoStrength(level), waves,
-                    data.forced(level).ordinal(), cyclones, vents));
+                    data.forced(level).ordinal(), cyclones, vents, fronts));
         }
     }
 }

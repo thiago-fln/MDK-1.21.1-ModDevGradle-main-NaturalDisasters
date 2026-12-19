@@ -96,6 +96,13 @@ public final class DisasterCommand {
                                 .then(Commands.argument("distance", IntegerArgumentType.integer(100, 3000))
                                         .executes(c -> hurricane(c, IntegerArgumentType.getInteger(c, "category"),
                                                 IntegerArgumentType.getInteger(c, "distance"))))))
+                .then(Commands.literal("coldfront")
+                        .executes(c -> coldFront(c, 500, 70))
+                        .then(Commands.argument("distance", IntegerArgumentType.integer(50, 3000))
+                                .executes(c -> coldFront(c, IntegerArgumentType.getInteger(c, "distance"), 70))
+                                .then(Commands.argument("strength", IntegerArgumentType.integer(10, 100))
+                                        .executes(c -> coldFront(c, IntegerArgumentType.getInteger(c, "distance"),
+                                                IntegerArgumentType.getInteger(c, "strength"))))))
                 .then(Commands.literal("tsunami")
                         .executes(c -> tsunami(c, 12, 260))
                         .then(Commands.argument("height", IntegerArgumentType.integer(3, 40))
@@ -146,7 +153,8 @@ public final class DisasterCommand {
     /** A firenado with the shape of another tornado type. */
     private static int firenado(CommandContext<CommandSourceStack> c, TornadoVariant shape, int category, int distance,
                                 boolean formed) throws CommandSyntaxException {
-        TornadoEntity t = spawnFromCommand(c, TornadoVariant.FIRENADO, category, distance, formed);
+        if (!formed) return orderTornado(c, TornadoVariant.FIRENADO, shape, category, distance);
+        TornadoEntity t = spawnFromCommand(c, TornadoVariant.FIRENADO, category, distance);
         if (!(t instanceof FirenadoEntity fire)) return 0;
         fire.setBaseShape(shape, c.getSource().getLevel().getRandom());
         int shown = fire.getCategory();
@@ -214,7 +222,8 @@ public final class DisasterCommand {
 
     private static int tornado(CommandContext<CommandSourceStack> c, int category, TornadoVariant variant, int distance,
                                boolean formed) throws CommandSyntaxException {
-        TornadoEntity t = spawnFromCommand(c, variant, category, distance, formed);
+        if (!formed) return orderTornado(c, variant, null, category, distance);
+        TornadoEntity t = spawnFromCommand(c, variant, category, distance);
         if (t == null) return 0;
         int shown = t.getCategory();
         c.getSource().sendSuccess(() -> Component.translatable("command.naturaldisasters.tornado", "EF" + shown,
@@ -223,35 +232,58 @@ public final class DisasterCommand {
     }
 
     /**
-     * Spawns a tornado {@code distance} blocks in front of the player, heading towards them.
-     * @param formed true: appears at full size; false: touches down as a thin funnel and grows
+     * Touchdown start: a supercell forms {@code distance} blocks in front of the player, shows its wall cloud, goes
+     * through the tornado warning and then the tornado lowers out of it and heads for the player.
      */
-    private static TornadoEntity spawnFromCommand(CommandContext<CommandSourceStack> c, TornadoVariant variant, int category,
-                                                  int distance, boolean formed) throws CommandSyntaxException {
+    private static int orderTornado(CommandContext<CommandSourceStack> c, TornadoVariant variant, TornadoVariant shape,
+                                    int category, int distance) throws CommandSyntaxException {
         ServerPlayer p = c.getSource().getPlayerOrException();
-        ServerLevel level = p.level();
+        Vec3 at = spawnPoint(c, p, variant, distance);
+        if (at == null) return 0;
+        WeatherEngine.startTornadoStorm(p.level(), DisasterData.get(p.level()), at.x, at.z, variant, shape,
+                category + 0.5f, p.getX(), p.getZ());
+        Component name = Component.translatable((shape != null ? shape : variant).entityType().getDescriptionId());
+        int d = (int) Math.hypot(at.x - p.getX(), at.z - p.getZ());
+        int seconds = (WeatherEngine.SCRIPT_WALL_CLOUD + WeatherEngine.SCRIPT_WARNING) / 20;
+        c.getSource().sendSuccess(() -> Component.translatable(variant == TornadoVariant.FIRENADO
+                        ? "command.naturaldisasters.firenado_storm" : "command.naturaldisasters.tornado_storm",
+                d, Component.translatable(WeatherEngine.compassKey(p.getX(), p.getZ(), at.x, at.z)), "EF" + category, name, seconds), true);
+        return 1;
+    }
+
+    /** Spawns a fully formed tornado {@code distance} blocks in front of the player, heading towards them. */
+    private static TornadoEntity spawnFromCommand(CommandContext<CommandSourceStack> c, TornadoVariant variant, int category,
+                                                  int distance) throws CommandSyntaxException {
+        ServerPlayer p = c.getSource().getPlayerOrException();
+        Vec3 at = spawnPoint(c, p, variant, distance);
+        if (at == null) return null;
+        double dx = p.getX() - at.x, dz = p.getZ() - at.z;
+        Vec3 look = p.getLookAngle();
+        double heading = dx * dx + dz * dz < 1 ? Math.atan2(look.z, look.x) : Math.atan2(dz, dx); // drifts towards the player
+        TornadoEntity t = TornadoEntity.spawn(p.level(), variant, at.x, at.z, category + 0.5f, heading, 3000, -1);
+        if (t != null) t.skipFormation();
+        return t;
+    }
+
+    /** {@code distance} blocks in front of the player; waterspouts move to the nearest water. Null (and a message) if none. */
+    private static Vec3 spawnPoint(CommandContext<CommandSourceStack> c, ServerPlayer p, TornadoVariant variant, int distance) {
         Vec3 look = p.getLookAngle();
         Vec3 flat = new Vec3(look.x, 0, look.z);
         flat = flat.lengthSqr() < 1e-4 ? new Vec3(1, 0, 0) : flat.normalize();
         double x = p.getX() + flat.x * distance, z = p.getZ() + flat.z * distance;
         if (variant == TornadoVariant.WATERSPOUT) {
-            BlockPos water = findWater(level, BlockPos.containing(x, p.getY(), z), 96);
+            BlockPos water = findWater(p.level(), BlockPos.containing(x, p.getY(), z), 96);
             if (water == null) {
                 c.getSource().sendFailure(Component.translatable("command.naturaldisasters.no_water"));
                 return null;
             }
-            x = water.getX() + 0.5;
-            z = water.getZ() + 0.5;
+            return new Vec3(water.getX() + 0.5, 0, water.getZ() + 0.5);
         }
-        double dx = p.getX() - x, dz = p.getZ() - z;
-        double heading = dx * dx + dz * dz < 1 ? Math.atan2(flat.z, flat.x) : Math.atan2(dz, dx); // drifts towards the player
-        TornadoEntity t = TornadoEntity.spawn(level, variant, x, z, category + 0.5f, heading, 3000, -1);
-        if (t != null && formed) t.skipFormation();
-        return t;
+        return new Vec3(x, 0, z);
     }
 
     /** Nearest water surface column (spiral search) for waterspouts. */
-    private static BlockPos findWater(ServerLevel level, BlockPos origin, int radius) {
+    public static BlockPos findWater(ServerLevel level, BlockPos origin, int radius) {
         for (int r = 0; r <= radius; r += 4) {
             for (int i = -r; i <= r; i += 4) {
                 for (int[] d : new int[][]{{i, -r}, {i, r}, {-r, i}, {r, i}}) {
@@ -289,7 +321,7 @@ public final class DisasterCommand {
 
     private static int tsunami(CommandContext<CommandSourceStack> c, int height, int distance) throws CommandSyntaxException {
         ServerPlayer p = c.getSource().getPlayerOrException();
-        var t = WeatherEngine.startTsunami(p.level(), DisasterData.get(p.level()), p, height, distance, 260);
+        var t = WeatherEngine.startTsunami(p.level(), DisasterData.get(p.level()), p.getX(), p.getZ(), height, distance, 260);
         if (t == null) {
             c.getSource().sendFailure(Component.translatable("command.naturaldisasters.no_ocean", distance));
             return 0;
@@ -299,9 +331,22 @@ public final class DisasterCommand {
     }
 
     /** A mature hurricane of the given category over the nearest ocean, heading for the player. */
+    /** A cold front {@code distance} blocks away, coming towards the player; strength in percent. */
+    private static int coldFront(CommandContext<CommandSourceStack> c, int distance, int strength) throws CommandSyntaxException {
+        ServerPlayer p = c.getSource().getPlayerOrException();
+        DisasterData data = DisasterData.get(p.level());
+        var f = WeatherEngine.startColdFront(p.level(), data, p.getX(), p.getZ(), distance, strength / 100f);
+        f.age = 600; // fully formed straight away
+        double s = f.ahead(p.getX(), p.getZ());
+        double fx = p.getX() - f.dirX * s, fz = p.getZ() - f.dirZ * s;
+        c.getSource().sendSuccess(() -> Component.translatable("command.naturaldisasters.cold_front", distance,
+                Component.translatable(WeatherEngine.compassKey(p.getX(), p.getZ(), fx, fz))), true);
+        return 1;
+    }
+
     private static int hurricane(CommandContext<CommandSourceStack> c, int category, int distance) throws CommandSyntaxException {
         ServerPlayer p = c.getSource().getPlayerOrException();
-        var h = WeatherEngine.startHurricane(p.level(), DisasterData.get(p.level()), p, category + 0.5f, distance, true);
+        var h = WeatherEngine.startHurricane(p.level(), DisasterData.get(p.level()), p.getX(), p.getZ(), category + 0.5f, distance, true);
         if (h == null) {
             c.getSource().sendFailure(Component.translatable("command.naturaldisasters.no_ocean", distance));
             return 0;
@@ -440,6 +485,7 @@ public final class DisasterCommand {
         data.sandstorms.clear();
         data.tsunamis.clear();
         data.hurricanes.clear();
+        data.fronts.clear();
         data.flood.drainAll();
         int removed = 0;
         for (TornadoEntity t : level.getEntities(EntityTypeTest.forClass(TornadoEntity.class), e -> true)) {

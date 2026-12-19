@@ -53,6 +53,8 @@ public final class ClientGameEvents {
             mc.getSoundManager().play(tsunamiSound);
         }
 
+        if (!mc.isPaused()) ClientWeatherState.applyWind(player);
+
         boolean exposed = mc.level.canSeeSky(BlockPos.containing(player.getX(), player.getEyeY(), player.getZ()));
         float sinceSync = Math.max(0f, Math.min(60f, mc.level.getGameTime() - ClientWeatherState.lastSyncTime));
         ClientWeatherState.tickHurricane(player.getX(), player.getZ(), exposed, sinceSync);
@@ -176,6 +178,18 @@ public final class ClientGameEvents {
             event.setGreen(Mth.lerp(f, event.getGreen(), 0.38f));
             event.setBlue(Mth.lerp(f, event.getBlue(), 0.42f));
             return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (com.naturaldisasters.client.render.TornadoRenderer.cinematic() && mc.level != null) {
+            // cinematic: under a thunderstorm the horizon goes dark, with the greenish cast of supercell skies
+            Vec3 cam = event.getCamera().getPosition();
+            float[] sky = ClientWeatherState.stormDarkness(cam.x, cam.z, mc.level.getGameTime() + partial);
+            if (sky[0] > 0.001f) {
+                float d = sky[0], g = sky[1];
+                event.setRed(event.getRed() * (1f - 0.5f * d - 0.08f * g));
+                event.setGreen(event.getGreen() * (1f - 0.42f * d + 0.04f * g));
+                event.setBlue(event.getBlue() * (1f - 0.45f * d - 0.06f * g));
+            }
         }
         float fog = ClientWeatherState.sandFog(partial);
         if (fog <= 0.001f) return;

@@ -43,13 +43,14 @@ public final class TsunamiRenderer {
         ps.pushPose();
         ps.translate(-cam.x, -cam.y, -cam.z);
         collector.submitCustomGeometry(ps, type, (pose, vc) -> {
-            for (WeatherSyncPayload.Wave w : waves) drawWave(vc, pose, level, w, sinceSync, time, sprite, light);
+            boolean cine = TornadoRenderer.cinematic();
+            for (WeatherSyncPayload.Wave w : waves) drawWave(vc, pose, level, w, sinceSync, time, sprite, light, cine);
         });
         ps.popPose();
     }
 
     private static void drawWave(VertexConsumer vc, PoseStack.Pose pose, ClientLevel level, WeatherSyncPayload.Wave w,
-                                 float sinceSync, float time, TextureAtlasSprite sprite, int light) {
+                                 float sinceSync, float time, TextureAtlasSprite sprite, int light, boolean cine) {
         double fx = w.x() + w.dirX() * w.speed() * sinceSync, fz = w.z() + w.dirZ() * w.speed() * sinceSync;
         double px = -w.dirZ(), pz = w.dirX(); // along the front
         float u0 = sprite.getU0(), u1 = sprite.getU1(), v0 = sprite.getV0(), v1 = sprite.getV1();
@@ -67,8 +68,18 @@ public final class TsunamiRenderer {
                 float y00 = sea + PROFILE[k][1] * h0, y01 = sea + PROFILE[k + 1][1] * h0;
                 float y10 = sea + PROFILE[k][1] * h1, y11 = sea + PROFILE[k + 1][1] * h1;
                 float shade = 0.75f + 0.25f * PROFILE[k][1];
-                float r = 0.42f * shade, g = 0.6f * shade, b = 0.78f * shade, a = 0.82f;
+                // cinematic: deep teal water that turns translucent green-blue towards the lit crest
+                float r = cine ? 0.17f * shade * shade : 0.42f * shade, g = cine ? 0.46f * shade : 0.6f * shade,
+                        b = cine ? 0.52f * shade : 0.78f * shade, a = cine ? 0.9f : 0.82f;
                 quad(vc, pose, ax, az, bx, bz, w.dirX(), w.dirZ(), d0, d1, y00, y01, y10, y11, r, g, b, a, u0, u1, v0, v1, light);
+            }
+            if (cine) {
+                // the lip curls forward over the steep face and pours down in front of it
+                float l0 = sea + h0, l1 = sea + h1;
+                quad(vc, pose, ax, az, bx, bz, w.dirX(), w.dirZ(), 0f, 3.6f, l0, l0 - h0 * 0.06f, l1, l1 - h1 * 0.06f,
+                        0.36f, 0.66f, 0.7f, 0.85f, u0, u1, v0, v1, light);
+                quad(vc, pose, ax, az, bx, bz, w.dirX(), w.dirZ(), 3.6f, 4.9f, l0 - h0 * 0.06f, l0 - h0 * 0.38f,
+                        l1 - h1 * 0.06f, l1 - h1 * 0.38f, 0.8f, 0.9f, 0.92f, 0.8f, u0, u1, v0, v1, light);
             }
             // foam along the crest
             float c0 = sea + h0 + 0.15f, c1 = sea + h1 + 0.15f;

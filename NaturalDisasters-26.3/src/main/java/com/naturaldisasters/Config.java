@@ -156,6 +156,17 @@ public final class Config {
                     "(default: about one every 3 hours spent near the sea).")
             .defineInRange("naturalHurricaneChance", 0.0009, 0.0, 1.0);
 
+    static { B.pop(); B.comment("Cold fronts").push("coldfront"); }
+
+    public static final ModConfigSpec.BooleanValue COLD_FRONTS = B
+            .comment("Cold fronts sweep across the world: a squall line of thunderstorms with a shelf cloud, a band of",
+                    "rain, a wind shift and a temperature drop, then clearing skies.")
+            .define("coldFronts", true);
+    public static final ModConfigSpec.DoubleValue COLD_FRONT_CHANCE = B
+            .comment("Chance, checked every 10 seconds while no front is active, of a cold front forming upwind of a player",
+                    "(default: about one every 1.5 hours).")
+            .defineInRange("naturalColdFrontChance", 0.0018, 0.0, 1.0);
+
     static { B.pop(); B.comment("Volcanoes (chosen when the world is created)").push("volcano"); }
 
     public static final ModConfigSpec.BooleanValue DEFAULT_VOLCANOES = B
@@ -193,6 +204,15 @@ public final class Config {
     public static final ModConfigSpec.IntValue SIREN_MIN_CATEGORY = B
             .comment("Minimum Fujita category that triggers the siren.")
             .defineInRange("sirenMinCategory", 2, 1, 5);
+
+    static { B.pop(); B.comment("Disaster machine").push("machine"); }
+
+    public static final ModConfigSpec.BooleanValue MACHINE_OPS_ONLY = B
+            .comment("Only operators can summon disasters with the Disaster Machine.")
+            .define("machineOpsOnly", false);
+    public static final ModConfigSpec.IntValue MACHINE_COOLDOWN = B
+            .comment("Seconds a player has to wait between two disasters summoned with the machine.")
+            .defineInRange("machineCooldownSeconds", 5, 0, 3600);
 
     static { B.pop(); }
 

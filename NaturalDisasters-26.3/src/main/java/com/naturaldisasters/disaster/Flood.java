@@ -11,6 +11,18 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
+import com.naturaldisasters.registry.ModTags;
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+
+import java.util.ArrayDeque;
 import java.util.Arrays;
 
 /**
@@ -58,6 +70,16 @@ public class Flood {
     private int[] ground;
     /** Lowest ground just outside the area (the basin rim), or UNKNOWN. */
     private int rim = UNKNOWN;
+    /**
+     * Cells inside buildings and basements that the water reached by spreading from the open flood (through door
+     * gaps, trapdoors, fences...), as packed positions. The tiles only fill columns open to the sky; these cells
+     * are kept separately so they can be updated and drained too.
+     */
+    private final LongOpenHashSet inside = new LongOpenHashSet();
+    private long nextInsidePass;
+    /** Most cells one spreading pass may visit, so a huge building can't stall the server. */
+    private static final int INSIDE_BUDGET = 8000;
+    private static final Direction[] SPREAD = {Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.DOWN};
 
     public static Flood create(int id, int centerX, int centerZ, int baseY, int maxRise, int halfTiles) {
         Flood f = new Flood();
@@ -137,10 +159,18 @@ public class Flood {
     public boolean tick(ServerLevel level, int budget) {
         if (cursor == 0 && appliedLevel == this.level && this.level == target) {
             // the surface matches the target everywhere
-            if (draining && this.level <= 0) return false;
+            if (draining && this.level <= 0) {
+                clearInside(level);
+                return false;
+            }
             if (!draining && holdTicks >= 0 && --holdTicks <= 0) {
                 drain();
                 return true;
+            }
+            // standing water keeps seeping into buildings (doors opened, walls broken...)
+            if (level.getGameTime() >= nextInsidePass) {
+                spreadInside(level);
+                nextInsidePass = level.getGameTime() + 20;
             }
             if (++idleTicks < 100) return true; // re-check now and then for chunks loaded later
             idleTicks = 0;
@@ -156,6 +186,10 @@ public class Flood {
             cursor = 0;
             appliedLevel = this.level;
             fullPass = false;
+            if (level.getGameTime() >= nextInsidePass) {
+                spreadInside(level);
+                nextInsidePass = level.getGameTime() + 20;
+            }
             if (this.level < target) this.level = Math.min(target, this.level + riseStep);
             else if (this.level > target) this.level = Math.max(target, this.level - riseStep);
         }
@@ -260,6 +294,129 @@ public class Flood {
         }
     }
 
+    // ------------------------------------------------------------------ water getting into buildings
+
+    /** Absolute surface (half blocks) over a position, or UNKNOWN outside the area / for unknown ground. */
+    private int surfaceOver(ServerLevel world, int x, int z) {
+        if (!contains(x, z)) return UNKNOWN;
+        int tile = ((z - minZ()) / 3) * tiles() + (x - minX()) / 3;
+        if (ground(world, tile) == UNKNOWN) return UNKNOWN;
+        return surface(tile);
+    }
+
+    /** Blocks the water seeps through without replacing them: door gaps, trapdoors, fences, ladders, torches... */
+    private static boolean leaky(ServerLevel world, BlockPos pos, BlockState s) {
+        if (s.is(ModTags.DISASTER_PROOF) || s.is(ModTags.WAVE_PROOF)) return false; // sealed shelter doors, sandbags
+        if (s.getBlock() instanceof DoorBlock || s.getBlock() instanceof TrapDoorBlock || s.getBlock() instanceof FenceGateBlock
+                || s.getBlock() instanceof FenceBlock || s.getBlock() instanceof IronBarsBlock || s.getBlock() instanceof LadderBlock) {
+            return true;
+        }
+        return s.getFluidState().isEmpty() && s.getCollisionShape(world, pos).isEmpty();
+    }
+
+    /** Cells the water may occupy: air, earlier inside water, and small plants it drowns. */
+    private boolean fillable(ServerLevel world, BlockPos pos, BlockState s) {
+        if (s.isAir()) return true;
+        if (s.getBlock() instanceof AbstractFloodBlock) return inside.contains(pos.asLong());
+        return s.canBeReplaced() && s.getFluidState().isEmpty() && s.getCollisionShape(world, pos).isEmpty();
+    }
+
+    /**
+     * Lets the open water flow into buildings: a flood fill from every flooded cell into connected air below the
+     * surface (sideways and down into basements), through door gaps and other leaky blocks but never through walls,
+     * sandbags or a storm shelter door. Cells it no longer reaches (the water went down) are emptied again.
+     */
+    private void spreadInside(ServerLevel world) {
+        LongOpenHashSet reached = new LongOpenHashSet();
+        LongOpenHashSet seen = new LongOpenHashSet();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        int visited = 0;
+        // seeds: neighbours of the open water placed by the tiles, plus everything already flooded inside
+        for (int tile = 0; tile < ground.length; tile++) {
+            int g = ground[tile];
+            if (g == UNKNOWN) continue;
+            int topY = (surface(tile) - 1) / 2;
+            if (topY <= g) continue;
+            int cx = tileCenterX(tile), cz = tileCenterZ(tile);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int y = g + 1; y <= topY; y++) {
+                        BlockPos p = new BlockPos(cx + dx, y, cz + dz);
+                        if (!(world.getBlockState(p).getBlock() instanceof AbstractFloodBlock) || inside.contains(p.asLong())) continue;
+                        for (Direction d : SPREAD) {
+                            BlockPos q = p.relative(d);
+                            long k = q.asLong();
+                            if (seen.contains(k)) continue;
+                            BlockState qs = world.getBlockState(q);
+                            if (qs.getBlock() instanceof AbstractFloodBlock && !inside.contains(k)) continue; // open water
+                            if (fillable(world, q, qs) || leaky(world, q, qs)) {
+                                seen.add(k);
+                                queue.add(q);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (LongIterator it = inside.iterator(); it.hasNext(); ) {
+            long k = it.nextLong();
+            if (seen.add(k)) queue.add(BlockPos.of(k));
+        }
+        while (!queue.isEmpty() && visited++ < INSIDE_BUDGET) {
+            BlockPos p = queue.poll();
+            int surf = surfaceOver(world, p.getX(), p.getZ());
+            if (surf == UNKNOWN || p.getY() * 2 >= surf || !world.isLoaded(p)) continue;
+            BlockState s = world.getBlockState(p);
+            if (s.getBlock() instanceof AbstractFloodBlock && !inside.contains(p.asLong())) continue; // open water, not a way in
+            boolean fill = fillable(world, p, s);
+            if (!fill && !leaky(world, p, s)) continue;
+            if (fill) reached.add(p.asLong());
+            for (Direction d : SPREAD) {
+                BlockPos q = p.relative(d);
+                if (seen.add(q.asLong())) queue.add(q);
+            }
+        }
+        BlockState filler = ModRegistry.FLOOD_FILLER.get().defaultBlockState();
+        // drain cells the water no longer reaches
+        for (LongIterator it = inside.iterator(); it.hasNext(); ) {
+            long k = it.nextLong();
+            if (reached.contains(k)) continue;
+            BlockPos p = BlockPos.of(k);
+            if (world.isLoaded(p) && world.getBlockState(p).getBlock() instanceof AbstractFloodBlock) {
+                world.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+            it.remove();
+        }
+        // fill (or re-level) the reached cells
+        for (LongIterator it = reached.iterator(); it.hasNext(); ) {
+            BlockPos p = BlockPos.of(it.nextLong());
+            int h = Math.max(1, Math.min(2, surfaceOver(world, p.getX(), p.getZ()) - p.getY() * 2));
+            BlockState current = world.getBlockState(p);
+            BlockState want = filler.setValue(AbstractFloodBlock.LEVEL, h);
+            if (current != want) {
+                boolean plant = !current.isAir() && !(current.getBlock() instanceof AbstractFloodBlock);
+                world.setBlock(p, want, plant ? Block.UPDATE_ALL : Block.UPDATE_CLIENTS);
+            }
+            inside.add(p.asLong());
+        }
+    }
+
+    /** Removes all the water inside buildings (the flood is over). */
+    private void clearInside(ServerLevel world) {
+        for (LongIterator it = inside.iterator(); it.hasNext(); ) {
+            BlockPos p = BlockPos.of(it.nextLong());
+            if (world.isLoaded(p) && world.getBlockState(p).getBlock() instanceof AbstractFloodBlock) {
+                world.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        }
+        inside.clear();
+    }
+
+    /** Number of flooded cells inside buildings (for tests and the radar). */
+    public int insideCells() {
+        return inside.size();
+    }
+
     /**
      * Whether the side facing a neighbouring tile must be drawn: it is hidden when the neighbour holds at least as
      * much water, either in this flood or in an adjacent flood area (so neighbouring floods join seamlessly).
@@ -289,6 +446,7 @@ public class Flood {
         t.putInt("format", 2);
         t.putBoolean("taper", taper);
         t.putInt("riseStep", riseStep);
+        t.putLongArray("inside", inside.toLongArray());
         return t;
     }
 
@@ -304,6 +462,7 @@ public class Flood {
             f.level = t.getIntOr("level", 0);
             int[] g = t.getIntArray("ground").orElse(new int[0]);
             if (g.length == f.ground.length) f.ground = g;
+            for (long k : t.getLongArray("inside").orElse(new long[0])) f.inside.add(k);
         } else {
             f.drain(); // floods saved by the old version: just let them go
         }

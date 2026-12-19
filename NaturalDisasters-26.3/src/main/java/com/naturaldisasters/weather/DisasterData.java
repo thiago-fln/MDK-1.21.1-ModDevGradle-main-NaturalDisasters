@@ -30,6 +30,7 @@ public class DisasterData extends SavedData {
     public final List<Tsunami> tsunamis = new ArrayList<>();
     public final List<Hurricane> hurricanes = new ArrayList<>();
     public final List<Volcano> volcanoesList = new ArrayList<>();
+    public final List<ColdFront> fronts = new ArrayList<>();
     /** Whether this world has volcanoes (chosen on the Create World screen, fixed afterwards). */
     public boolean volcanoes = HemisphereSetting.volcanoesForNewWorld();
     public final FloodManager flood = new FloodManager();
@@ -97,6 +98,9 @@ public class DisasterData extends SavedData {
         ListTag vs = new ListTag();
         for (Volcano v : volcanoesList) vs.add(v.save());
         tag.put("volcanoList", vs);
+        ListTag fr = new ListTag();
+        for (ColdFront f : fronts) fr.add(f.save());
+        tag.put("fronts", fr);
         tag.putBoolean("volcanoes", volcanoes);
         tag.put("flood", flood.save());
         tag.putFloat("windAngle", windAngle);
@@ -123,6 +127,8 @@ public class DisasterData extends SavedData {
         for (int i = 0; i < hs.size(); i++) d.hurricanes.add(Hurricane.load(hs.getCompoundOrEmpty(i)));
         ListTag vs = tag.getListOrEmpty("volcanoList");
         for (int i = 0; i < vs.size(); i++) d.volcanoesList.add(Volcano.load(vs.getCompoundOrEmpty(i)));
+        ListTag fr = tag.getListOrEmpty("fronts");
+        for (int i = 0; i < fr.size(); i++) d.fronts.add(ColdFront.load(fr.getCompoundOrEmpty(i)));
         d.volcanoes = tag.getBooleanOr("volcanoes", false); // worlds from before this option have none
         d.flood.load(tag.getCompoundOrEmpty("flood"));
         d.windAngle = tag.getFloatOr("windAngle", 0f);

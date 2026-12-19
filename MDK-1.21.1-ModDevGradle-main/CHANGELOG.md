@@ -1,3 +1,140 @@
+# Natural Disasters: Supercell — 1.5.0
+
+## ✨ New
+
+### 🎛️ Disaster Machine
+- A new block that summons the disaster you choose:
+  - pick the disaster, its intensity, its variant (for tornadoes) and how far away it happens;
+  - craft it from iron blocks, glass, a redstone block, a Weather Radar and a diamond.
+- Each disaster arrives the way it would in nature:
+  - **Tornado:** a wall cloud forms and an alert goes out, then the tornado warning, then the tornado touches down.
+  - **Tsunami:** a tsunami warning, then the wave arrives a while later.
+  - **Hurricane:** a warning, then it comes in from the nearest ocean within 1500 blocks.
+  - **Volcano:** a warning, then the eruption. It needs a volcano within 500 blocks.
+  - **Rain and storms:** they come in from far away.
+  - **Other disasters:** happen at the intensity and distance you set.
+- Config: `machine.opsOnly` (only operators can use it) and `machine.cooldown` (seconds between uses).
+
+### 🌪️ Tornado touchdown
+- Tornadoes now form gradually:
+  - the condensation funnel lowers out of the wall cloud while the debris whirl rises from the ground;
+  - when they meet, the tornado is fully formed.
+- Tornadoes summoned with `/disasters tornado` go through the same sequence: wall cloud, warning, then touchdown.
+
+## 🛠️ Fixes and balance (from community feedback)
+- **Shelters protect what is inside.**
+  - Tornadoes no longer lift or hurt mobs and players inside closed rooms or caves.
+  - A mob or player is sheltered when there is a roof over it and walls between it and the vortex.
+  - The wind only gets in once the tornado tears the building open, so reinforced buildings keep farms and animals safe even in an EF5.
+- **Earthquake camera shake scales with magnitude.**
+  - Small quakes are now a light tremor (about 6% of the old shaking at M4).
+  - Only great quakes (M7 and up) shake hard.
+- **Hurricane winds push players.**
+  - Out in the open, and under trees, the wind now drags you along.
+  - Category 4–5 eyewall winds make it nearly impossible to walk against them.
+  - The push respects the `affectPlayers` setting, and you are safe indoors.
+- **Fewer supercells.**
+  - Unstable air now mostly builds ordinary thunderstorms; only about a third of convective storms become supercells.
+  - If you want more tornadoes, raise `stormFrequency`.
+
+---
+
+# Natural Disasters: Supercell — 1.4.0
+
+## ✨ New
+
+### 🎮 Now also for Minecraft 26.3
+- The mod is available for **Minecraft 1.21.1** and **Minecraft 26.3** (NeoForge, Java 25), with the same features in both.
+
+### 🌩️ Rebuilt Ultra preset
+- **3D clouds:**
+  - nearby clouds are real 3D volumes, with a sunlit side, a bright top, a flat dark base and soft edges;
+  - distant clouds stay as light cards, so performance holds up;
+  - supercell mesocyclones are stacked 3D plates (the "mothership" look).
+- **Golden hour:** at sunrise and sunset, clouds and tornadoes turn warm orange.
+- **Realistic tornadoes:**
+  - a smooth, opaque condensation funnel with a high-definition texture;
+  - striations that spiral with the rotation, and subtle ripples running up the funnel;
+  - the funnel is a dark silhouette against the sun and pale when the sun is behind you;
+  - more detailed funnel mesh.
+- **Storms:**
+  - lightning flickers inside the clouds;
+  - mammatus pouches under the anvil;
+  - the sky darkens, with a greenish tint, under supercells.
+- **Aerial perspective:** distant clouds and tornadoes fade into a pale, bluish haze.
+- **Tsunamis:** deep teal water, a lip that curls over the face of the wave, and white spray blown off the crest.
+- **Preset values:** particles 200%, dust cloud 160%, cloud distance 1536 blocks.
+
+### ❄️ Cold fronts
+- A long cold front sweeps across the world, bringing:
+  - a squall line of thunderstorms with a tiered **shelf cloud** (supercells and tornadoes are possible);
+  - then a band of rain, a wind shift and a temperature drop of up to 11 °C;
+  - then cooler, drier air and clearing skies.
+- A chat alert warns you when one is approaching; on the radar it is a blue line with triangles.
+- Cold fronts form on their own about every 1.5 hours, and can be turned off in the **Realism** tab.
+- **`/disasters coldfront [distance] [strength%]`**.
+
+### 🏠 Floods get into houses
+- Flood water now gets into buildings through doors, trapdoors, fence gates and fences, fills the rooms to the level outside and runs down into basements.
+- Walls stop the water, and so do **sandbags in the doorway** and the **Storm Shelter Door**.
+- The water inside drains away when the flood goes down.
+- Flood water is now muddy brown-green, like real floodwater.
+
+## 🛠️ Fixes
+- In Ultra, the mesocyclone no longer looks like a solid dark disc when seen from below.
+- In Ultra, the lowering under thin tornadoes is no longer an oversized grey ball.
+- Cloud textures are smoothly filtered instead of pixelated.
+
+---
+
+# Natural Disasters: Supercell — 1.4.0 (Português)
+
+## ✨ Novidades
+
+### 🎮 Agora também para Minecraft 26.3
+- O mod está disponível para **Minecraft 1.21.1** e **Minecraft 26.3** (NeoForge, Java 25), com os mesmos recursos nas duas versões.
+
+### 🌩️ Predefinição Ultra refeita
+- **Nuvens 3D:**
+  - as nuvens próximas são volumes 3D de verdade, com o lado iluminado pelo sol, topo claro, base achatada e escura e bordas suaves;
+  - as nuvens distantes continuam como cartões leves, para não pesar;
+  - a mesociclone das supercélulas é feita de discos 3D empilhados (o visual de "nave-mãe").
+- **Hora dourada:** no nascer e no pôr do sol, as nuvens e os tornados ficam com tom alaranjado.
+- **Tornados realistas:**
+  - funil de condensação liso e opaco, com textura em alta definição;
+  - estrias que se enrolam em espiral no sentido da rotação, e ondulações sutis subindo pelo funil;
+  - o funil fica escuro contra o sol e claro quando o sol está atrás de você;
+  - malha do funil mais detalhada.
+- **Tempestades:**
+  - relâmpagos piscando dentro das nuvens;
+  - mammatus sob a bigorna;
+  - o céu escurece, com tom esverdeado, sob as supercélulas.
+- **Perspectiva atmosférica:** nuvens e tornados distantes se fundem numa névoa clara e azulada.
+- **Tsunamis:** água verde-azulada funda, crista que se enrola sobre a frente da onda e borrifo branco soprado da crista.
+- **Valores da predefinição:** partículas 200%, nuvem de poeira 160%, distância das nuvens 1536 blocos.
+
+### ❄️ Frentes frias
+- Uma longa frente fria atravessa o mundo e traz:
+  - uma linha de tempestades com **nuvem-prateleira** em degraus (supercélulas e tornados são possíveis);
+  - depois uma faixa de chuva, mudança no vento e queda de até 11 °C na temperatura;
+  - depois ar mais frio e seco, e céu limpo.
+- Um alerta no chat avisa quando uma se aproxima; no radar ela aparece como uma linha azul com triângulos.
+- As frentes frias se formam sozinhas mais ou menos a cada 1,5 hora, e podem ser desligadas na aba **Realismo**.
+- **`/disasters coldfront [distância] [força%]`**.
+
+### 🏠 Enchentes invadem casas
+- A água da enchente agora entra nas construções por portas, alçapões, portões e cercas, enche os cômodos até o nível de fora e desce para os porões.
+- As paredes seguram a água, assim como **sacos de areia na porta** e a **Porta de Abrigo**.
+- A água de dentro escoa quando a enchente baixa.
+- A água da enchente agora é barrenta, verde-amarronzada, como numa enchente de verdade.
+
+## 🛠️ Correções
+- No Ultra, a mesociclone não parece mais um disco escuro sólido vista de baixo.
+- No Ultra, a ligação entre o funil e a nuvem não vira mais uma bola cinza gigante em tornados finos.
+- As texturas das nuvens agora são suavizadas, em vez de pixeladas.
+
+---
+
 # Natural Disasters: Supercell — 1.3.0
 
 ## ✨ New

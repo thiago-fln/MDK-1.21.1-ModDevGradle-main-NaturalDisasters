@@ -33,6 +33,32 @@ public final class ClientWeatherState {
     }
 
     /** Updates the hurricane wind at the player position from the synced cyclones. */
+    private static float windAx, windAz, windMaxDrift;
+    private static int windTicks;
+
+    public static void setWind(float ax, float az, float maxDrift) {
+        windAx = ax;
+        windAz = az;
+        windMaxDrift = maxDrift;
+        windTicks = 8;
+    }
+
+    /** Pushes the local player along the wind until its drift along the wind reaches the allowed speed. */
+    public static void applyWind(net.minecraft.client.player.LocalPlayer player) {
+        if (windTicks <= 0) return;
+        windTicks--;
+        if (player.isSpectator() || player.isCreative() || player.getAbilities().flying || player.isPassenger()) return;
+        double a = Math.sqrt(windAx * windAx + windAz * windAz);
+        if (a < 1e-5) return;
+        double dx = windAx / a, dz = windAz / a;
+        net.minecraft.world.phys.Vec3 v = player.getDeltaMovement();
+        double along = v.x * dx + v.z * dz;
+        if (along >= windMaxDrift) return;
+        double add = Math.min(a, windMaxDrift - along);
+        if (player.isInWater()) add *= 0.4;
+        player.setDeltaMovement(v.x + dx * add, v.y, v.z + dz * add);
+    }
+
     public static void tickHurricane(double px, double pz, boolean exposed, float sinceSync) {
         hurricaneWindPrev = hurricaneWind;
         float target = 0;
@@ -54,6 +80,34 @@ public final class ClientWeatherState {
         if (!exposed) target *= 0.25f; // indoors you only hear it
         hurricaneWind += (target - hurricaneWind) * 0.05f;
         hurricaneCategory = category;
+    }
+
+    /**
+     * How deep the camera is under thunderstorms, 0..1, and how much of that comes from supercells (whose hail
+     * cores give the sky its greenish cast). Used by the cinematic preset to darken and tint the horizon.
+     */
+    public static float[] stormDarkness(double camX, double camZ, float time) {
+        float dark = 0f, green = 0f;
+        if (latest == null) return new float[]{0f, 0f};
+        float since = Math.max(0f, Math.min(60f, time - lastSyncTime));
+        for (WeatherSyncPayload.Storm s : latest.storms()) {
+            if (s.stage() < com.naturaldisasters.weather.StormStage.THUNDERSTORM.ordinal()) continue;
+            double dx = s.x() + s.vx() * since - camX, dz = s.z() + s.vz() * since - camZ;
+            double reach = Math.max(30f, s.radius()) * 1.4;
+            float k = (float) Math.max(0, 1 - Math.sqrt(dx * dx + dz * dz) / reach);
+            k = k * k * (3 - 2 * k) * Math.min(1f, 0.35f + s.energy());
+            if (k > dark) dark = k;
+            if (s.supercell() && k > green) green = k;
+        }
+        for (WeatherSyncPayload.Front f : latest.fronts()) {
+            // under the squall line and the rain behind it
+            double fx = f.x() + f.dirX() * f.speed() * since, fz = f.z() + f.dirZ() * f.speed() * since;
+            double s = (camX - fx) * f.dirX() + (camZ - fz) * f.dirZ();
+            if (s > 60 || s < -350) continue;
+            float k = (float) (s > 0 ? 1 - s / 60 : Math.min(1, 1 + (s + 120) / 230)) * f.strength();
+            dark = Math.max(dark, Math.min(1f, k * 0.9f));
+        }
+        return new float[]{dark, green};
     }
 
     private ClientWeatherState() {}
@@ -98,6 +152,7 @@ public final class ClientWeatherState {
         serverSettings = java.util.Map.of();
         canEditServerSettings = false;
         shakeTicks = 0;
+        windTicks = 0;
         sandFog = sandFogPrev = 0;
         hurricaneWind = hurricaneWindPrev = 0;
     }

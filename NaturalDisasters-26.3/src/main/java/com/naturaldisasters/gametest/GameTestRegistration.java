@@ -49,7 +49,13 @@ public final class GameTestRegistration {
             new Test("hemisphere_and_enso", DisasterGameTests::hemisphereAndEnso, 100),
             new Test("tsunami_floods_land_and_recedes", DisasterGameTests::tsunamiFloodsLandAndRecedes, 900),
             new Test("reinforced_blocks_survive_violent_tornado", DisasterGameTests::reinforcedBlocksSurviveViolentTornado, 260),
-            new Test("anemometer_measures_tornado_wind", DisasterGameTests::anemometerMeasuresTornadoWind, 200)
+            new Test("anemometer_measures_tornado_wind", DisasterGameTests::anemometerMeasuresTornadoWind, 200),
+            new Test("flood_gets_into_houses_but_not_past_sandbags", DisasterGameTests::floodGetsIntoHousesButNotPastSandbags, 420),
+            new Test("cold_front_moves_cools_and_rains", DisasterGameTests::coldFrontMovesCoolsAndRains, 200),
+            new Test("funnel_lowers_and_meets_the_debris_whirl", DisasterGameTests::funnelLowersAndMeetsTheDebrisWhirl, 460),
+            new Test("ordered_tornado_comes_out_of_the_wall_cloud", DisasterGameTests::orderedTornadoComesOutOfTheWallCloud, 300),
+            new Test("machine_summons_disasters", DisasterGameTests::machineSummonsDisasters, 100),
+            new Test("mobs_inside_closed_shelter_are_not_lifted", DisasterGameTests::mobsInsideClosedShelterAreNotLifted, 260)
     );
 
     static {

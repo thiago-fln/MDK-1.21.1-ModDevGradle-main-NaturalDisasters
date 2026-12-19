@@ -77,12 +77,12 @@ public class NaturalDisastersClient {
         }), ModRegistry.FLOOD_BLOCK.get(), ModRegistry.FLOOD_FILLER.get());
     }
 
-    /** Biome water colour pulled towards grey-blue like a murky flood (opaque ARGB). */
+    /** Biome water colour turned muddy brown-green, like real floodwater full of silt (opaque ARGB). */
     private static int murky(int c) {
         int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
-        r = (int) (r * 0.6f + 0x9F * 0.4f);
-        g = (int) (g * 0.6f + 0xB2 * 0.4f);
-        b = (int) (b * 0.6f + 0xBF * 0.4f);
+        r = (int) (r * 0.25f + 0x8E * 0.75f);
+        g = (int) (g * 0.25f + 0x86 * 0.75f);
+        b = (int) (b * 0.25f + 0x5E * 0.75f);
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 

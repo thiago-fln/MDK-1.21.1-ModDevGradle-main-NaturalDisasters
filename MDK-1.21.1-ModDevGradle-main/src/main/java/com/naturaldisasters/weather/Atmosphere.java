@@ -38,6 +38,11 @@ public final class Atmosphere {
             hum = Math.max(0f, Math.min(1f, hum + data.enso.humidityOffset(enso, data.southern)));
         }
 
+        // cold fronts: cold, dry air behind them, a moist band and falling pressure just ahead
+        for (ColdFront f : data.fronts) {
+            temp += f.temperatureOffset(x, z);
+            hum = Math.max(0f, Math.min(1f, hum + f.humidityOffset(x, z)));
+        }
         float pressure = 1013f - (temp - 15f) * 0.45f - hum * 6f + noise(x - 7777.0, z + 1234.0, time / 2) * 4f;
         return new Reading(temp, hum, pressure);
     }

@@ -39,6 +39,10 @@ public final class ClientHooks {
         ClientWeatherState.addShake(payload.intensity(), payload.duration());
     }
 
+    public static void handleWind(com.naturaldisasters.network.WindPayload payload) {
+        ClientWeatherState.setWind(payload.ax(), payload.az(), payload.maxDrift());
+    }
+
     public static void handleWeatherSync(WeatherSyncPayload payload) {
         ClientWeatherState.latest = payload;
         Minecraft mc = Minecraft.getInstance();
@@ -53,6 +57,10 @@ public final class ClientHooks {
 
     public static void handleRadarGrid(RadarGridPayload payload) {
         ClientWeatherState.grid = payload;
+    }
+
+    public static void openDisasterMachine(BlockPos pos) {
+        Minecraft.getInstance().gui.setScreen(new com.naturaldisasters.client.screen.DisasterMachineScreen(pos));
     }
 
     // ------------------------------------------------------------------ sounds
@@ -89,7 +97,8 @@ public final class ClientHooks {
         if (dist > 400 || ParticleSprites.DUST == null) return;
         float density = ClientConfig.PARTICLE_DENSITY.get().floatValue();
         float distFactor = dist < 96 ? 1f : (float) (96 / dist);
-        int count = Math.round((6 + tornado.getIntensity() * 5) * tornado.getScale() * density * distFactor * Perf.quality());
+        int count = Math.round((6 + tornado.getIntensity() * 5) * Math.max(tornado.getScale(), tornado.visibility() * 0.6f)
+                * density * distFactor * Perf.quality());
         RandomSource r = level.getRandom();
         ParticleEngine engine = mc.particleEngine;
 
@@ -100,6 +109,11 @@ public final class ClientHooks {
                 sub = r.nextInt(m.getSubVortexCount());
             }
             double t = sub >= 0 ? r.nextDouble() * 0.5 : Math.pow(r.nextDouble(), 1.4);
+            if (tornado.getFormation() < 1f) {
+                // touchdown: only along the lowering funnel and in the debris whirl rising under it
+                float bottom = tornado.funnelBottom();
+                t = r.nextBoolean() ? bottom + (1 - bottom) * r.nextDouble() : tornado.whirlTop() * r.nextDouble();
+            }
             float radiusFrac = 0.75f + r.nextFloat() * 0.5f;
             float angle = r.nextFloat() * Mth.TWO_PI;
             switch (tornado.getVariant()) {

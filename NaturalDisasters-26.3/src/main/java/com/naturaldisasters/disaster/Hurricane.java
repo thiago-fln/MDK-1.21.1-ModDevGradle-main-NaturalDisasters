@@ -4,6 +4,7 @@ import com.naturaldisasters.Config;
 import com.naturaldisasters.entity.TornadoEntity;
 import com.naturaldisasters.entity.TornadoVariant;
 import com.naturaldisasters.network.ShakePayload;
+import com.naturaldisasters.network.WindPayload;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
@@ -126,6 +127,7 @@ public class Hurricane {
             double dx = p.getX() - x, dz = p.getZ() - z;
             if (dx * dx + dz * dz > (radius + 64) * (radius + 64)) continue;
             pushEntities(level, p.getBoundingBox().inflate(48, 24, 48));
+            if (age % 5 == 0) pushPlayer(p, cat);
             if (Config.BLOCK_DAMAGE.get()) damageBlocks(level, p, cat, r);
             if (age % 10 == 0) {
                 double[] w = windAt(p.getX(), p.getZ());
@@ -175,16 +177,38 @@ public class Hurricane {
     public void pushEntities(ServerLevel level, AABB box) {
         for (Entity e : level.getEntities((Entity) null, box, e -> !(e instanceof HangingEntity) && !e.isSpectator()
                 && !(e instanceof TornadoEntity) && !e.isPassenger())) {
-            if (e instanceof Player p && (p.isCreative() || p.getAbilities().flying)) continue;
-            if (!level.canSeeSky(BlockPos.containing(e.getX(), e.getEyeY(), e.getZ()))) continue;
+            if (e instanceof Player) continue; // players are pushed client-side, see pushPlayer
+            if (!exposedToWind(level, e)) continue;
             double[] w = windAt(e.getX(), e.getZ());
             if (w[2] < 0.05) continue;
-            double force = (0.01 + category() * 0.011) * (e instanceof ItemEntity ? 2.0 : e instanceof Player ? 0.8 : 1.0);
+            double force = (0.01 + category() * 0.011) * (e instanceof ItemEntity ? 2.0 : 1.0);
             Vec3 v = e.getDeltaMovement();
             double nvx = Mth.clamp(v.x + w[0] * force, -0.7, 0.7), nvz = Mth.clamp(v.z + w[1] * force, -0.7, 0.7);
             e.setDeltaMovement(nvx, v.y, nvz);
             e.needsSync = true;
         }
+    }
+
+    /** Out in the wind: under open sky, or only trees overhead (leaves don't stop a hurricane). */
+    public static boolean exposedToWind(ServerLevel level, Entity e) {
+        BlockPos eye = BlockPos.containing(e.getX(), e.getEyeY(), e.getZ());
+        return level.canSeeSky(eye)
+                || eye.getY() >= level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, eye.getX(), eye.getZ());
+    }
+
+    /**
+     * Player movement is simulated by the client, so the wind is sent to it: tropical-storm winds only nudge,
+     * category 4-5 eyewall winds make walking against them nearly impossible and drag players along.
+     */
+    private void pushPlayer(ServerPlayer p, int cat) {
+        if (!Config.AFFECT_PLAYERS.get() || p.isCreative() || p.isSpectator() || p.getAbilities().flying) return;
+        if (!exposedToWind(p.level(), p)) return;
+        double[] w = windAt(p.getX(), p.getZ());
+        if (w[2] < 0.08) return;
+        double accel = 0.008 + cat * 0.014;      // per tick; ground friction leaves ~2x this as steady drift
+        double drift = w[2] * (0.06 + cat * 0.07); // up to 0.41 b/t (8 m/s) in a category 5 eyewall
+        float ax = (float) (w[0] * accel), az = (float) (w[1] * accel);
+        PacketDistributor.sendToPlayer(p, new WindPayload(ax, az, (float) drift));
     }
 
     /** Strips leaves and plants, breaks glass and, in stronger hurricanes, wool and wood exposed to the wind. */

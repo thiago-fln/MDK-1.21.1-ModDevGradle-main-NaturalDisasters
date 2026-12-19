@@ -24,6 +24,8 @@ public class Sandstorm {
     public double x, z;
     public float radius;
     public int duration, age;
+    /** Made by the disaster machine: keeps going outside deserts too. */
+    public boolean anywhere;
 
     public static Sandstorm create(int id, double x, double z, RandomSource r) {
         Sandstorm s = new Sandstorm();
@@ -47,7 +49,7 @@ public class Sandstorm {
         x += Math.cos(windAngle) * windSpeed * 0.6;
         z += Math.sin(windAngle) * windSpeed * 0.6;
 
-        if (age % 100 == 0 && !Atmosphere.isDesertLike(level.getBiome(BlockPos.containing(x, level.getSeaLevel() + 4, z)))) {
+        if (!anywhere && age % 100 == 0 && !Atmosphere.isDesertLike(level.getBiome(BlockPos.containing(x, level.getSeaLevel() + 4, z)))) {
             duration = Math.min(duration, age + 200); // dissipates outside of deserts
         }
 
@@ -101,6 +103,7 @@ public class Sandstorm {
         t.putFloat("radius", radius);
         t.putInt("duration", duration);
         t.putInt("age", age);
+        if (anywhere) t.putBoolean("anywhere", true);
         return t;
     }
 
@@ -112,6 +115,7 @@ public class Sandstorm {
         s.radius = t.getFloatOr("radius", 0f);
         s.duration = t.getIntOr("duration", 0);
         s.age = t.getIntOr("age", 0);
+        s.anywhere = t.getBooleanOr("anywhere", false);
         return s;
     }
 }

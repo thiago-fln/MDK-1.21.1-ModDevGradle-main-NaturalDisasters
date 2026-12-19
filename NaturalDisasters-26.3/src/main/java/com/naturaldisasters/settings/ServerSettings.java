@@ -47,6 +47,7 @@ public final class ServerSettings {
             new Entry("tsunamis", Kind.BOOL, 0, 1, Config.TSUNAMIS),
             new Entry("sandstorms", Kind.BOOL, 0, 1, Config.SANDSTORMS),
             new Entry("hurricanes", Kind.BOOL, 0, 1, Config.HURRICANES),
+            new Entry("coldFronts", Kind.BOOL, 0, 1, Config.COLD_FRONTS),
             new Entry("volcanoEruptions", Kind.BOOL, 0, 1, Config.VOLCANO_ERUPTIONS));
 
     private static final Map<String, Entry> BY_KEY = new LinkedHashMap<>();

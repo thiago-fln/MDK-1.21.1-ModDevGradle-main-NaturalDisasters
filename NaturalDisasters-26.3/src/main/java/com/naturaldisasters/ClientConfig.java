@@ -62,7 +62,7 @@ public final class ClientConfig {
         LOW(0.3, 0.35, 1, false, false, 320),
         MEDIUM(0.6, 0.65, 2, true, false, 480),
         HIGH(1.0, 1.0, 3, true, true, 640),
-        ULTRA(1.6, 1.4, 4, true, true, 1024),
+        ULTRA(2.0, 1.6, 4, true, true, 1536),
         CUSTOM(1.0, 1.0, 3, true, true, 640);
 
         public final double particles, dustCloud;

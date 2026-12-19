@@ -22,6 +22,15 @@ public class StormSystem {
     public int tornadoesSpawned;
     public UUID tornado;
 
+    /**
+     * Tornado ordered by a command or the disaster machine (variant ordinal, -1 = none): the storm shows its wall
+     * cloud, then a tornado warning, then this tornado lowers out of it. {@code scriptShape} is a firenado's shape.
+     */
+    public int scriptVariant = -1, scriptShape = -1, scriptTicks;
+    public float scriptIntensity;
+    /** Where the ordered tornado heads once it touches down. */
+    public double targetX, targetZ;
+
     /** Transient: highest stage each player has been alerted about. */
     public final transient Map<UUID, StormStage> alerted = new HashMap<>();
 
@@ -40,6 +49,14 @@ public class StormSystem {
         t.putInt("warning", warningTicks);
         t.putInt("spawned", tornadoesSpawned);
         if (tornado != null) t.store("tornado", net.minecraft.core.UUIDUtil.CODEC, tornado);
+        if (scriptVariant >= 0) {
+            t.putInt("scriptVariant", scriptVariant);
+            t.putInt("scriptShape", scriptShape);
+            t.putInt("scriptTicks", scriptTicks);
+            t.putFloat("scriptIntensity", scriptIntensity);
+            t.putDouble("targetX", targetX);
+            t.putDouble("targetZ", targetZ);
+        }
         return t;
     }
 
@@ -58,6 +75,12 @@ public class StormSystem {
         s.warningTicks = t.getIntOr("warning", 0);
         s.tornadoesSpawned = t.getIntOr("spawned", 0);
         s.tornado = t.read("tornado", net.minecraft.core.UUIDUtil.CODEC).orElse(null);
+        s.scriptVariant = t.getIntOr("scriptVariant", -1);
+        s.scriptShape = t.getIntOr("scriptShape", -1);
+        s.scriptTicks = t.getIntOr("scriptTicks", 0);
+        s.scriptIntensity = t.getFloatOr("scriptIntensity", 0f);
+        s.targetX = t.getDoubleOr("targetX", 0.0);
+        s.targetZ = t.getDoubleOr("targetZ", 0.0);
         s.updateDerived();
         return s;
     }

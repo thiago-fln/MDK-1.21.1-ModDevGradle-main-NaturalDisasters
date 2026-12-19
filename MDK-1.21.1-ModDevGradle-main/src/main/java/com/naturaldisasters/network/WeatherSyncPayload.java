@@ -15,7 +15,13 @@ public record WeatherSyncPayload(float temperature, float humidity, float pressu
                                  List<Zone> sandstorms, List<Zone> earthquakes,
                                  boolean southern, int ensoPhase, float ensoStrength,
                                  List<Wave> tsunamis, int forcedWeather, List<Cyclone> hurricanes,
-                                 List<Vent> volcanoes) implements CustomPacketPayload {
+                                 List<Vent> volcanoes, List<Front> fronts) implements CustomPacketPayload {
+
+    /**
+     * Cold front: the point of the front line nearest the player, travel direction, length, strength (already
+     * faded in/out) and speed in blocks per tick.
+     */
+    public record Front(int id, float x, float z, float dirX, float dirZ, float length, float strength, float speed) {}
 
     /** Volcano: centre, crater rim height, crater radius, phase (Volcano.Phase ordinal) and ticks in that phase. */
     public record Vent(int x, int z, int rimY, int crater, int phase, int timer) {}
@@ -105,6 +111,17 @@ public record WeatherSyncPayload(float temperature, float humidity, float pressu
             buf.writeByte(v.phase);
             buf.writeVarInt(v.timer);
         }
+        buf.writeVarInt(fronts.size());
+        for (Front f : fronts) {
+            buf.writeVarInt(f.id);
+            buf.writeFloat(f.x);
+            buf.writeFloat(f.z);
+            buf.writeFloat(f.dirX);
+            buf.writeFloat(f.dirZ);
+            buf.writeFloat(f.length);
+            buf.writeFloat(f.strength);
+            buf.writeFloat(f.speed);
+        }
     }
 
     private static WeatherSyncPayload read(FriendlyByteBuf buf) {
@@ -143,8 +160,14 @@ public record WeatherSyncPayload(float temperature, float humidity, float pressu
         for (int i = 0; i < n; i++) {
             vents.add(new Vent(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readByte(), buf.readVarInt()));
         }
+        n = buf.readVarInt();
+        List<Front> fronts = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            fronts.add(new Front(buf.readVarInt(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
+                    buf.readFloat(), buf.readFloat(), buf.readFloat()));
+        }
         return new WeatherSyncPayload(temp, hum, pres, wa, ws, flood, storms, tornadoes, sand, quakes,
-                south, enso, ensoStrength, waves, forced, cyclones, vents);
+                south, enso, ensoStrength, waves, forced, cyclones, vents, fronts);
     }
 
     private static void writeZones(FriendlyByteBuf buf, List<Zone> zones) {

@@ -68,6 +68,7 @@ public class DisasterGameTests {
         Pig pig = helper.spawn(EntityType.PIG, CENTER.offset(3, 1, 0));
         double startY = pig.getY();
         TornadoEntity t = spawn(helper, TornadoVariant.CLASSIC, 5.5f);
+        t.skipFormation();
         final boolean[] pigLifted = {false};
         helper.onEachTick(() -> {
             if (pig.isAlive() && pig.getY() > startY + 2) pigLifted[0] = true;
@@ -503,6 +504,81 @@ public class DisasterGameTests {
         });
     }
 
+    @GameTest(template = "empty", skyAccess = true, batch = "flood_houses", timeoutTicks = 420)
+    public static void floodGetsIntoHousesButNotPastSandbags(GameTestHelper helper) {
+        cleanup(helper);
+        floor(helper, Blocks.STONE, 7);
+        // contained basin so the water can rise the full 3 blocks
+        for (int i = -5; i <= 5; i++) {
+            for (int y = 1; y <= 4; y++) {
+                helper.setBlock(CENTER.offset(i, y, -5), Blocks.STONE);
+                helper.setBlock(CENTER.offset(i, y, 5), Blocks.STONE);
+                helper.setBlock(CENTER.offset(-5, y, i), Blocks.STONE);
+                helper.setBlock(CENTER.offset(5, y, i), Blocks.STONE);
+            }
+        }
+        // two roofed rooms against the basin wall: one with a door, one with sandbags in its doorway
+        Block sandbags = com.naturaldisasters.registry.ModRegistry.SANDBAGS.get();
+        for (int side : new int[]{1, -1}) {
+            for (int i = 1; i <= 4; i++) {
+                for (int y = 1; y <= 3; y++) {
+                    helper.setBlock(CENTER.offset(1, y, i * side), Blocks.OAK_PLANKS); // wall facing the open water
+                    helper.setBlock(CENTER.offset(i, y, side), Blocks.OAK_PLANKS);     // wall towards the middle
+                }
+                for (int j = 1; j <= 4; j++) helper.setBlock(CENTER.offset(i, 4, j * side), Blocks.OAK_PLANKS); // roof
+            }
+        }
+        helper.setBlock(CENTER.offset(1, 1, 3), Blocks.OAK_DOOR.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.DoorBlock.FACING, net.minecraft.core.Direction.EAST));
+        helper.setBlock(CENTER.offset(1, 2, 3), Blocks.OAK_DOOR.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.DoorBlock.FACING, net.minecraft.core.Direction.EAST)
+                .setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        helper.setBlock(CENTER.offset(1, 1, -3), sandbags);
+        helper.setBlock(CENTER.offset(1, 2, -3), sandbags);
+
+        ServerLevel level = helper.getLevel();
+        DisasterData data = DisasterData.get(level);
+        data.flood.floods.clear();
+        data.flood.startFlood(level, data.newId(), helper.absolutePos(CENTER.above()), 3, 3, 80);
+        helper.runAfterDelay(60, () -> {
+            boolean doorRoom = helper.getBlockState(CENTER.offset(3, 1, 3)).getBlock() instanceof com.naturaldisasters.block.AbstractFloodBlock;
+            boolean sandRoom = helper.getBlockState(CENTER.offset(3, 1, -3)).getBlock() instanceof com.naturaldisasters.block.AbstractFloodBlock;
+            helper.assertTrue(doorRoom, "water did not get into the house through the door");
+            helper.assertTrue(!sandRoom, "water got past the sandbags");
+        });
+        helper.runAfterDelay(380, () -> {
+            assertNoFloodLeft(helper);
+            helper.assertTrue(data.flood.floods.isEmpty(), "flood never finished draining");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", skyAccess = true, batch = "cold_front", timeoutTicks = 200)
+    public static void coldFrontMovesCoolsAndRains(GameTestHelper helper) {
+        cleanup(helper);
+        ServerLevel level = helper.getLevel();
+        DisasterData data = DisasterData.get(level);
+        data.fronts.clear();
+        BlockPos abs = helper.absolutePos(CENTER);
+        // a strong front 100 blocks west of the test, moving east
+        com.naturaldisasters.weather.ColdFront f = com.naturaldisasters.weather.ColdFront.create(data.newId(),
+                abs.getX() - 100, abs.getZ(), 0.0, 1f, 20000);
+        f.age = 600;
+        data.fronts.add(f);
+        double startX = f.x;
+        float ahead = com.naturaldisasters.weather.Atmosphere.sample(level, abs.getX() + 400, abs.getZ()).temperature();
+        float behind = com.naturaldisasters.weather.Atmosphere.sample(level, abs.getX() - 500, abs.getZ()).temperature();
+        boolean rainsAtLine = f.raining(abs.getX() - 120, abs.getZ()), rainsFarAhead = f.raining(abs.getX() + 400, abs.getZ());
+        helper.runAfterDelay(100, () -> {
+            double moved = f.x - startX;
+            data.fronts.clear();
+            helper.assertTrue(behind < ahead - 5, "no cold air behind the front: " + behind + " vs " + ahead);
+            helper.assertTrue(rainsAtLine && !rainsFarAhead, "rain band in the wrong place");
+            helper.assertTrue(moved > 5, "front did not move: " + moved);
+            helper.succeed();
+        });
+    }
+
     private static void assertNoFloodLeft(GameTestHelper helper) {
         for (int x = -6; x <= 6; x++) {
             for (int z = -6; z <= 6; z++) {
@@ -597,6 +673,44 @@ public class DisasterGameTests {
         });
     }
 
+    @GameTest(template = "empty", skyAccess = true, batch = "shelter", timeoutTicks = 260)
+    public static void mobsInsideClosedShelterAreNotLifted(GameTestHelper helper) {
+        cleanup(helper);
+        Block wall = com.naturaldisasters.registry.ModRegistry.REINFORCED_CONCRETE.get();
+        floor(helper, Blocks.STONE, 7);
+        // closed reinforced room: shell from (2,0,-2) to (6,4,2), air inside
+        for (int x = 2; x <= 6; x++) {
+            for (int y = 0; y <= 4; y++) {
+                for (int z = -2; z <= 2; z++) {
+                    boolean shell = x == 2 || x == 6 || y == 0 || y == 4 || z == -2 || z == 2;
+                    helper.setBlock(CENTER.offset(x, y, z), shell ? wall : Blocks.AIR);
+                }
+            }
+        }
+        Pig inside = helper.spawn(EntityType.PIG, CENTER.offset(4, 1, 0));
+        Pig outside = helper.spawn(EntityType.PIG, CENTER.offset(-4, 1, 0));
+        double insideY = inside.getY(), outsideY = outside.getY();
+        float insideHealth = inside.getHealth();
+        TornadoEntity t = spawn(helper, TornadoVariant.CLASSIC, 5.5f);
+        t.skipFormation();
+        BlockPos abs = helper.absolutePos(CENTER);
+        final boolean[] state = {false, false}; // inside lifted, outside lifted
+        helper.onEachTick(() -> {
+            if (t.isAlive()) t.setPos(abs.getX() + 0.5, t.getY(), abs.getZ() + 0.5);
+            if (inside.isAlive() && inside.getY() > insideY + 0.6) state[0] = true;
+            if (outside.isAlive() && outside.getY() > outsideY + 2) state[1] = true;
+        });
+        helper.runAfterDelay(200, () -> {
+            boolean insideOk = inside.isAlive() && inside.getHealth() >= insideHealth;
+            boolean outsideHit = state[1] || !outside.isAlive();
+            cleanup(helper);
+            helper.assertFalse(state[0], "pig inside the closed shelter was lifted");
+            helper.assertTrue(insideOk, "pig inside the closed shelter was hurt");
+            helper.assertTrue(outsideHit, "pig out in the open was never lifted");
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "empty", skyAccess = true, batch = "instruments", timeoutTicks = 200)
     public static void anemometerMeasuresTornadoWind(GameTestHelper helper) {
         cleanup(helper);
@@ -612,5 +726,84 @@ public class DisasterGameTests {
             helper.assertTrue(power >= 5, "anemometer next to an EF3 only read power " + power);
             helper.succeed();
         });
+    }
+
+    @GameTest(template = "empty", skyAccess = true, batch = "touchdown", timeoutTicks = 460)
+    public static void funnelLowersAndMeetsTheDebrisWhirl(GameTestHelper helper) {
+        cleanup(helper);
+        floor(helper, Blocks.GRASS_BLOCK, 6);
+        TornadoEntity t = spawn(helper, TornadoVariant.CLASSIC, 3.5f);
+        final float[] early = new float[2];
+        // keep it inside the test area: entities stop ticking once they drift out of the loaded test chunks
+        BlockPos abs = helper.absolutePos(CENTER);
+        helper.onEachTick(() -> t.setPos(abs.getX() + 0.5, t.getY(), abs.getZ() + 0.5));
+        helper.runAfterDelay(40, () -> {
+            early[0] = t.funnelBottom();
+            early[1] = t.whirlTop();
+        });
+        helper.runAfterDelay(TornadoEntity.FORM_TICKS + 20, () -> {
+            // it may have turned into a firenado over leftover lava from another test: look at whatever is there now
+            TornadoEntity now = t.isAlive() || tornadoesNear(helper, 80).isEmpty() ? t : tornadoesNear(helper, 80).get(0);
+            float formation = now.getFormation(), bottom = now.funnelBottom(), whirl = now.whirlTop();
+            cleanup(helper);
+            helper.assertTrue(early[0] > 0.8f, "funnel was already low after 2 s: " + early[0]);
+            helper.assertTrue(early[1] < 0.1f, "debris whirl was already high after 2 s: " + early[1]);
+            helper.assertTrue(formation >= 1f, "tornado still forming: " + formation);
+            helper.assertTrue(bottom == 0f && whirl > 0.2f, "funnel did not reach the ground: bottom " + bottom + ", whirl " + whirl);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", skyAccess = true, batch = "ordered_tornado", timeoutTicks = 300)
+    public static void orderedTornadoComesOutOfTheWallCloud(GameTestHelper helper) {
+        cleanup(helper);
+        floor(helper, Blocks.GRASS_BLOCK, 6);
+        ServerLevel level = helper.getLevel();
+        DisasterData data = DisasterData.get(level);
+        BlockPos abs = helper.absolutePos(CENTER);
+        StormSystem s = WeatherEngine.startTornadoStorm(level, data, abs.getX(), abs.getZ(), TornadoVariant.WEDGE, null, 4.5f,
+                abs.getX() + 50, abs.getZ());
+        helper.assertTrue(s.stage == com.naturaldisasters.weather.StormStage.WALL_CLOUD, "ordered storm starts at " + s.stage);
+        s.scriptTicks = WeatherEngine.SCRIPT_WALL_CLOUD - 20; // skip most of the wait
+        final boolean[] warned = {false};
+        helper.onEachTick(() -> {
+            if (s.stage == com.naturaldisasters.weather.StormStage.TORNADO_WARNING) warned[0] = true;
+            if (warned[0] && s.tornado == null && s.scriptTicks < WeatherEngine.SCRIPT_WALL_CLOUD + WeatherEngine.SCRIPT_WARNING - 40) {
+                s.scriptTicks = WeatherEngine.SCRIPT_WALL_CLOUD + WeatherEngine.SCRIPT_WARNING - 40;
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(warned[0], "no tornado warning yet");
+            helper.assertTrue(s.tornado != null, "no touchdown yet");
+            var t = level.getEntity(s.tornado);
+            boolean ok = t instanceof TornadoEntity te && te.getVariant() == TornadoVariant.WEDGE && te.getCategory() == 4;
+            cleanup(helper);
+            helper.assertTrue(ok, "wrong tornado: " + t);
+        });
+    }
+
+    @GameTest(template = "empty", skyAccess = true, batch = "machine", timeoutTicks = 100)
+    public static void machineSummonsDisasters(GameTestHelper helper) {
+        cleanup(helper);
+        ServerLevel level = helper.getLevel();
+        DisasterData data = DisasterData.get(level);
+        data.volcanoesList.clear();
+        BlockPos abs = helper.absolutePos(CENTER);
+        var quakeKind = com.naturaldisasters.machine.DisasterMachine.Kind.EARTHQUAKE;
+        var ok = com.naturaldisasters.machine.DisasterMachine.run(level, abs, quakeKind, 0, 45, 20);
+        boolean quake = !data.earthquakes.isEmpty() && Math.abs(data.earthquakes.get(0).magnitude - 4.5f) < 0.01f;
+        var noVolcano = com.naturaldisasters.machine.DisasterMachine.run(level, abs,
+                com.naturaldisasters.machine.DisasterMachine.Kind.VOLCANO, 0, 0, 0);
+        int storms = data.storms.size();
+        com.naturaldisasters.machine.DisasterMachine.run(level, abs, com.naturaldisasters.machine.DisasterMachine.Kind.STORM, 2, 0, 500);
+        StormSystem rain = data.storms.size() > storms ? data.storms.get(data.storms.size() - 1) : null;
+        boolean incoming = rain != null && Math.sqrt(rain.distanceSqr(abs.getX(), abs.getZ())) > 450
+                && (rain.vx * (abs.getX() - rain.x) + rain.vz * (abs.getZ() - rain.z)) > 0;
+        cleanup(helper);
+        helper.assertTrue(ok != null && ok.getStyle().getColor() == null, "earthquake failed: " + ok);
+        helper.assertTrue(quake, "no M4.5 earthquake");
+        helper.assertTrue(noVolcano != null && noVolcano.getStyle().getColor() != null, "volcano erupted without a volcano");
+        helper.assertTrue(incoming, "storm does not come from far away towards the machine");
+        helper.succeed();
     }
 }

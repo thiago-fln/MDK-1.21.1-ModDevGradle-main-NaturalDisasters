@@ -113,7 +113,7 @@ public class VortexParticle extends SingleQuadParticle {
         updatePosition();
         if (kind == Kind.DUST || kind == Kind.SMOKE || kind == Kind.MIST) setSpriteFromAge(sprites);
         float progress = age / (float) lifetime;
-        alpha = baseAlpha * Math.min(1f, progress * 5f) * Math.min(1f, (1f - progress) * 3f) * Math.min(1f, owner.getScale() * 2f);
+        alpha = baseAlpha * Math.min(1f, progress * 5f) * Math.min(1f, (1f - progress) * 3f) * Math.min(1f, Math.max(owner.getScale() * 2f, owner.visibility()));
     }
 
     private void updatePosition() {

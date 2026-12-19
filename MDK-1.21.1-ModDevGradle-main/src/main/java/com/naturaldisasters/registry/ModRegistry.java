@@ -4,6 +4,7 @@ import com.naturaldisasters.NaturalDisasters;
 import com.naturaldisasters.block.AnemometerBlock;
 import com.naturaldisasters.block.AnemometerBlockEntity;
 import com.naturaldisasters.block.BarometerBlock;
+import com.naturaldisasters.block.DisasterMachineBlock;
 import com.naturaldisasters.block.FloodBlock;
 import com.naturaldisasters.block.FloodFillerBlock;
 import com.naturaldisasters.block.RadarBlock;
@@ -90,7 +91,13 @@ public final class ModRegistry {
                 .isSuffocating((s, l, p) -> false).isViewBlocking((s, l, p) -> false);
     }
 
+    public static final DeferredBlock<DisasterMachineBlock> DISASTER_MACHINE = BLOCKS.registerBlock("disasters_machine", DisasterMachineBlock::new,
+            BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(5f, 1200f).sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops().noOcclusion().lightLevel(s -> 4)
+                    .isRedstoneConductor((s, l, p) -> false).isViewBlocking((s, l, p) -> false));
+
     public static final DeferredItem<BlockItem> WEATHER_RADAR_ITEM = ITEMS.registerSimpleBlockItem(WEATHER_RADAR);
+    public static final DeferredItem<BlockItem> DISASTER_MACHINE_ITEM = ITEMS.registerSimpleBlockItem(DISASTER_MACHINE);
     public static final DeferredItem<BlockItem> TORNADO_SIREN_ITEM = ITEMS.registerSimpleBlockItem(TORNADO_SIREN);
     public static final DeferredItem<BlockItem> SAND_LAYER_ITEM = ITEMS.registerSimpleBlockItem(SAND_LAYER);
 
@@ -207,6 +214,7 @@ public final class ModRegistry {
             .icon(() -> WEATHER_RADAR_ITEM.get().getDefaultInstance())
             .displayItems((params, output) -> {
                 output.accept(WEATHER_RADAR_ITEM.get());
+                output.accept(DISASTER_MACHINE_ITEM.get());
                 output.accept(TORNADO_SIREN_ITEM.get());
                 output.accept(SAND_LAYER_ITEM.get());
                 output.accept(ANEMOMETER_ITEM.get());

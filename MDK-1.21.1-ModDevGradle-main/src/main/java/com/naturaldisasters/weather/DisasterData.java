@@ -30,6 +30,7 @@ public class DisasterData extends SavedData {
     public final List<Tsunami> tsunamis = new ArrayList<>();
     public final List<Hurricane> hurricanes = new ArrayList<>();
     public final List<Volcano> volcanoesList = new ArrayList<>();
+    public final List<ColdFront> fronts = new ArrayList<>();
     /** Whether this world has volcanoes (chosen on the Create World screen, fixed afterwards). */
     public boolean volcanoes = HemisphereSetting.volcanoesForNewWorld();
     public final FloodManager flood = new FloodManager();
@@ -95,6 +96,9 @@ public class DisasterData extends SavedData {
         ListTag vs = new ListTag();
         for (Volcano v : volcanoesList) vs.add(v.save());
         tag.put("volcanoList", vs);
+        ListTag fr = new ListTag();
+        for (ColdFront f : fronts) fr.add(f.save());
+        tag.put("fronts", fr);
         tag.putBoolean("volcanoes", volcanoes);
         tag.put("flood", flood.save());
         tag.putFloat("windAngle", windAngle);
@@ -130,6 +134,8 @@ public class DisasterData extends SavedData {
         d.enso.load(tag.getCompound("enso"));
         d.forcedWeather = ForcedWeather.byId(tag.getInt("forcedWeather"));
         d.forcedUntil = tag.getLong("forcedUntil");
+        ListTag fr = tag.getList("fronts", Tag.TAG_COMPOUND);
+        for (int i = 0; i < fr.size(); i++) d.fronts.add(ColdFront.load(fr.getCompound(i)));
         return d;
     }
 }

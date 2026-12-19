@@ -61,6 +61,17 @@ public class TornadoEntity extends Entity {
     private static final EntityDataAccessor<Float> DATA_SCALE = SynchedEntityData.defineId(TornadoEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_HEADING = SynchedEntityData.defineId(TornadoEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> DATA_CLOCKWISE = SynchedEntityData.defineId(TornadoEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Float> DATA_FORMATION = SynchedEntityData.defineId(TornadoEntity.class, EntityDataSerializers.FLOAT);
+
+    /**
+     * Ticks of the touchdown sequence: the condensation funnel lowers out of the wall cloud while the debris whirl
+     * rises from the ground; they meet at {@link #MEET_FRACTION} of the funnel height and the gap below fills in.
+     */
+    public static final int FORM_TICKS = 360;
+    /** Formation progress (0..1) at which funnel and debris whirl meet. */
+    public static final float MEET_AT = 0.8f;
+    /** Height fraction where they meet. */
+    public static final float MEET_FRACTION = 0.22f;
 
     /** Highest explosion resistance destroyed outright per Fujita category (index 0 unused). Stone (6.0) only gets scratched. */
     protected static final float[] DESTROY_POWER = {0.7f, 1.0f, 2.0f, 3.0f, 4.5f, 5.5f};
@@ -110,6 +121,7 @@ public class TornadoEntity extends Entity {
         builder.define(DATA_SCALE, 0f);
         builder.define(DATA_HEADING, 0f);
         builder.define(DATA_CLOCKWISE, false);
+        builder.define(DATA_FORMATION, 0f);
     }
 
     // ------------------------------------------------------------------ properties shared by server physics and client rendering
@@ -175,10 +187,38 @@ public class TornadoEntity extends Entity {
         return entityData.get(DATA_CLOCKWISE) ? -1f : 1f;
     }
 
-    /** Spawns the tornado already fully formed instead of growing from a thin touchdown. */
+    /** Spawns the tornado already fully formed instead of lowering out of the cloud. */
     public void skipFormation() {
-        life = Math.max(life, 120);
+        life = Math.max(life, FORM_TICKS + 120);
         setScale(1f);
+        entityData.set(DATA_FORMATION, 1f);
+    }
+
+    /** Touchdown progress, 0 (nothing below the cloud) to 1 (funnel reaches the ground). */
+    public float getFormation() {
+        return entityData.get(DATA_FORMATION);
+    }
+
+    /** Height fraction of the lowest point of the condensation funnel during touchdown (0 once formed). */
+    public float funnelBottom() {
+        float p = getFormation();
+        if (p >= MEET_AT) return MEET_FRACTION * (1f - (p - MEET_AT) / (1f - MEET_AT));
+        float k = p / MEET_AT;
+        k = k * k * (3 - 2 * k);
+        return 1f - k * (1f - MEET_FRACTION);
+    }
+
+    /** Opacity of the funnel and the cloud around it: the lowering funnel is already solid, a dying one fades out. */
+    public float visibility() {
+        float v = Math.min(1f, getScale() * 1.5f);
+        float p = getFormation();
+        return p < 1f ? Math.max(v, 0.5f + 0.5f * p) : v;
+    }
+
+    /** Height fraction reached by the debris whirl rising from the ground during touchdown. */
+    public float whirlTop() {
+        float k = Math.min(1f, getFormation() / MEET_AT);
+        return k * (2 - k) * MEET_FRACTION;
     }
 
     public float getPullRadius() {
@@ -243,8 +283,10 @@ public class TornadoEntity extends Entity {
     protected void serverTick(ServerLevel level) {
         life++;
         liftedThisTick = 0;
-        float grow = Math.min(1f, life / 120f);
+        // the ground circulation strengthens while the funnel lowers, then the tornado grows to full size
+        float grow = life < FORM_TICKS ? 0.67f * life / FORM_TICKS : Math.min(1f, 0.67f + 0.33f * (life - FORM_TICKS) / 120f);
         float decay = Math.min(1f, (maxLife - life) / 200f);
+        if (life <= FORM_TICKS + 1 || getFormation() < 1f) entityData.set(DATA_FORMATION, Math.min(1f, life / (float) FORM_TICKS));
         setScale(Math.max(0f, Math.min(grow, decay)));
         if (life >= maxLife) {
             dissipate(level);
@@ -327,6 +369,7 @@ public class TornadoEntity extends Entity {
         double dx = e.getX() - cx, dz = e.getZ() - cz;
         double d = Math.sqrt(dx * dx + dz * dz);
         if (d > pull) return;
+        if (isSheltered(level, e, cx, cz)) return;
         if (d < 0.05) {
             dx = 0.05;
             d = 0.05;
@@ -362,6 +405,41 @@ public class TornadoEntity extends Entity {
         e.setDeltaMovement(vx, vy, vz);
         e.needsSync = true;
         onEntityInVortex(level, e, d, core);
+    }
+
+    /** Entity id -> {game time of the check, 1 if sheltered}; shelter is re-checked every 10 ticks. */
+    private final java.util.Map<Integer, long[]> shelterCache = new java.util.HashMap<>();
+
+    /**
+     * An entity is sheltered when it has a roof over its head and solid walls between it and the vortex: the wind
+     * can only reach it once the tornado tears the building open (reinforced buildings never open).
+     */
+    protected boolean isSheltered(ServerLevel level, Entity e, double cx, double cz) {
+        if (debris.contains(e)) return false;
+        long now = level.getGameTime();
+        long[] cached = shelterCache.get(e.getId());
+        if (cached != null && now - cached[0] < 10) return cached[1] == 1;
+        boolean sheltered = computeSheltered(level, e, cx, cz);
+        if (shelterCache.size() > 256) shelterCache.values().removeIf(c -> now - c[0] > 40);
+        shelterCache.put(e.getId(), new long[]{now, sheltered ? 1 : 0});
+        return sheltered;
+    }
+
+    public static boolean computeSheltered(Level level, Entity e, double cx, double cz) {
+        Vec3 eye = e.getEyePosition();
+        if (level.canSeeSky(BlockPos.containing(eye))) return false;
+        double dx = cx - eye.x, dz = cz - eye.z, d = Math.sqrt(dx * dx + dz * dz);
+        if (d < 1.5) return true; // right under the vortex: only the roof matters
+        double nx = dx / d, nz = dz / d, reach = Math.min(d, 12.0);
+        // toward the vortex and both ways along the swirling wind
+        double[][] dirs = {{nx, nz}, {-nz, nx}, {nz, -nx}};
+        for (double[] dir : dirs) {
+            Vec3 to = eye.add(dir[0] * reach, 0, dir[1] * reach);
+            var hit = level.clip(new net.minecraft.world.level.ClipContext(eye, to,
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, e));
+            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return false;
+        }
+        return true;
     }
 
     protected double massFactor(Entity e) {
@@ -602,6 +680,7 @@ public class TornadoEntity extends Entity {
         next.snapTo(getX(), getY(), getZ(), 0f, 0f);
         next.setIntensity(getIntensity());
         next.setScale(getScale());
+        next.entityData.set(DATA_FORMATION, getFormation());
         next.life = life;
         next.maxLife = maxLife;
         next.heading = heading;

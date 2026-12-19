@@ -22,6 +22,15 @@ public class StormSystem {
     public int tornadoesSpawned;
     public UUID tornado;
 
+    /**
+     * Tornado ordered by a command or the disaster machine (variant ordinal, -1 = none): the storm shows its wall
+     * cloud, then a tornado warning, then this tornado lowers out of it. {@code scriptShape} is a firenado's shape.
+     */
+    public int scriptVariant = -1, scriptShape = -1, scriptTicks;
+    public float scriptIntensity;
+    /** Where the ordered tornado heads once it touches down. */
+    public double targetX, targetZ;
+
     /** Transient: highest stage each player has been alerted about. */
     public final transient Map<UUID, StormStage> alerted = new HashMap<>();
 
@@ -40,6 +49,14 @@ public class StormSystem {
         t.putInt("warning", warningTicks);
         t.putInt("spawned", tornadoesSpawned);
         if (tornado != null) t.putUUID("tornado", tornado);
+        if (scriptVariant >= 0) {
+            t.putInt("scriptVariant", scriptVariant);
+            t.putInt("scriptShape", scriptShape);
+            t.putInt("scriptTicks", scriptTicks);
+            t.putFloat("scriptIntensity", scriptIntensity);
+            t.putDouble("targetX", targetX);
+            t.putDouble("targetZ", targetZ);
+        }
         return t;
     }
 
@@ -58,6 +75,14 @@ public class StormSystem {
         s.warningTicks = t.getInt("warning");
         s.tornadoesSpawned = t.getInt("spawned");
         if (t.hasUUID("tornado")) s.tornado = t.getUUID("tornado");
+        if (t.contains("scriptVariant")) {
+            s.scriptVariant = t.getInt("scriptVariant");
+            s.scriptShape = t.getInt("scriptShape");
+            s.scriptTicks = t.getInt("scriptTicks");
+            s.scriptIntensity = t.getFloat("scriptIntensity");
+            s.targetX = t.getDouble("targetX");
+            s.targetZ = t.getDouble("targetZ");
+        }
         s.updateDerived();
         return s;
     }

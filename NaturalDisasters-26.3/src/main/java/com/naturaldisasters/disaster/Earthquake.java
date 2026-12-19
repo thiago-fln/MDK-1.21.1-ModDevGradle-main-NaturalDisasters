@@ -92,6 +92,14 @@ public class Earthquake {
         return Math.max(Config.SHAKE_RADIUS.get(), (int) (magnitude * 45));
     }
 
+    /**
+     * Felt shaking near the epicentre (0..1.1). Each magnitude step multiplies it by ~1.8, so small quakes are a light
+     * tremor (M4 ~0.06) and only great quakes shake hard (M7 ~0.32, M9 1.0).
+     */
+    public static float shakeStrength(float magnitude) {
+        return Math.min(1.1f, (float) Math.pow(10.0, (magnitude - 9.0) * 0.25));
+    }
+
     /** @return false once the quake has finished. */
     public boolean tick(ServerLevel level) {
         age++;
@@ -104,7 +112,7 @@ public class Earthquake {
             for (ServerPlayer p : level.players()) {
                 double d = Math.sqrt(p.distanceToSqr(center.getX() + 0.5, p.getY(), center.getZ() + 0.5));
                 if (d > radius) continue;
-                float intensity = (magnitude / 10f) * envelope * (float) Math.pow(1.0 - d / radius, 0.8);
+                float intensity = shakeStrength(magnitude) * envelope * (float) Math.pow(1.0 - d / radius, 0.8);
                 if (intensity > 0.01f) PacketDistributor.sendToPlayer(p, new ShakePayload(intensity, 12));
                 if (age % 40 == 5 && intensity > 0.05f) {
                     com.naturaldisasters.util.Sounds.toPlayer(p, ModRegistry.EARTHQUAKE_RUMBLE.get(), SoundSource.AMBIENT,
