@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:tornado_scours_grass_into_dirt",
+  "environment": "naturaldisasters:tornado_scours_grass_into_dirt",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 300,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

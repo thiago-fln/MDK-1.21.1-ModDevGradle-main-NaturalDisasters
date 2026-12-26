@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:anemometer_measures_tornado_wind",
+  "environment": "naturaldisasters:anemometer_measures_tornado_wind",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 200,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

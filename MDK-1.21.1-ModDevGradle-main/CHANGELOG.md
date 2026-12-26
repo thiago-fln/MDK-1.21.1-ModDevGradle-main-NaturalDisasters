@@ -26,6 +26,8 @@
   - Tornadoes no longer lift or hurt mobs and players inside closed rooms or caves.
   - A mob or player is sheltered when there is a roof over it and walls between it and the vortex.
   - The wind only gets in once the tornado tears the building open, so reinforced buildings keep farms and animals safe even in an EF5.
+  - The roof is checked block by block, so a room you have just closed up protects you right away.
+  - A tornado passing right over a building no longer reaches the mobs inside it.
 - **Earthquake camera shake scales with magnitude.**
   - Small quakes are now a light tremor (about 6% of the old shaking at M4).
   - Only great quakes (M7 and up) shake hard.
@@ -36,6 +38,10 @@
 - **Fewer supercells.**
   - Unstable air now mostly builds ordinary thunderstorms; only about a third of convective storms become supercells.
   - If you want more tornadoes, raise `stormFrequency`.
+
+## 🧩 Fabric and 1.20.1
+- The mod now also runs on **Forge 1.20.1** and on **Fabric** (1.20.1, 1.21.1 and 26.3).
+- On Fabric it needs **Fabric API** and **Forge Config API Port**.
 
 ---
 

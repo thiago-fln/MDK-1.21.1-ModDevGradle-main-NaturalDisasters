@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": ["BBB", "BIB", "BBB"],
+  "key": {"B": {"tag": "minecraft:planks"}, "I": {"item": "minecraft:iron_ingot"}},
+  "result": {"item": "naturaldisasters:reinforced_planks", "count": 8}
+}

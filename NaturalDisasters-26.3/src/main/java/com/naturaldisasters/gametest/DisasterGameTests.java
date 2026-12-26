@@ -540,10 +540,13 @@ public class DisasterGameTests {
         com.naturaldisasters.weather.ColdFront f = com.naturaldisasters.weather.ColdFront.create(data.newId(),
                 abs.getX() - 100, abs.getZ(), 0.0, 1f, 20000);
         f.age = 600;
+        // the front's own effect: same points with and without it (the background temperature varies with the seed)
+        float aheadBase = com.naturaldisasters.weather.Atmosphere.sample(level, abs.getX() + 400, abs.getZ()).temperature();
+        float behindBase = com.naturaldisasters.weather.Atmosphere.sample(level, abs.getX() - 500, abs.getZ()).temperature();
         data.fronts.add(f);
         double startX = f.x;
-        float ahead = com.naturaldisasters.weather.Atmosphere.sample(level, abs.getX() + 400, abs.getZ()).temperature();
-        float behind = com.naturaldisasters.weather.Atmosphere.sample(level, abs.getX() - 500, abs.getZ()).temperature();
+        float ahead = com.naturaldisasters.weather.Atmosphere.sample(level, abs.getX() + 400, abs.getZ()).temperature() - aheadBase;
+        float behind = com.naturaldisasters.weather.Atmosphere.sample(level, abs.getX() - 500, abs.getZ()).temperature() - behindBase;
         boolean rainsAtLine = f.raining(abs.getX() - 120, abs.getZ()), rainsFarAhead = f.raining(abs.getX() + 400, abs.getZ());
         helper.runAfterDelay(100, () -> {
             double moved = f.x - startX;
@@ -690,6 +693,8 @@ public class DisasterGameTests {
         float calm = com.naturaldisasters.weather.LocalWeather.wind(helper.getLevel(), helper.absolutePos(at)).kmh();
         TornadoEntity t = spawn(helper, TornadoVariant.CLASSIC, 3.5f);
         t.skipFormation();
+        BlockPos abs = helper.absolutePos(CENTER);
+        helper.onEachTick(() -> { if (t.isAlive()) t.setPos(abs.getX() + 0.5, t.getY(), abs.getZ() + 0.5); }); // keep it next to the anemometer
         helper.runAfterDelay(60, () -> {
             int power = helper.getBlockState(at).getValue(com.naturaldisasters.block.AnemometerBlock.WIND);
             cleanup(helper);

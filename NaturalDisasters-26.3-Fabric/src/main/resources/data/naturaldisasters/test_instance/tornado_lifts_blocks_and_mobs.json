@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:tornado_lifts_blocks_and_mobs",
+  "environment": "naturaldisasters:tornado_lifts_blocks_and_mobs",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 260,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

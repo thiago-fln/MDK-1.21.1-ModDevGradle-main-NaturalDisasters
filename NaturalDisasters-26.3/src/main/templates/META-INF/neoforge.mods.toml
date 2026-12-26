@@ -40,7 +40,7 @@ authors="thiago-fln"
 
 # The description text for the mod (multi line!) (#mandatory)
 description='''
-Realistic tornadoes (EF1-EF5, 8 types), supercells, hurricanes, cold fronts, volcanoes, tsunamis, floods that get into houses, earthquakes and sandstorms, driven by a living weather engine. weather radar, rotating tornado sirens, weather instruments, reinforced blocks and a Disaster Machine to summon any disaster. Ultra preset with 3D clouds.
+Realistic tornadoes (EF1-EF5, 8 types), supercells, hurricanes, cold fronts, volcanoes, tsunamis, floods that get into houses, earthquakes and sandstorms, driven by a living weather engine. Weather radar, rotating tornado sirens, weather instruments, reinforced blocks and a Disaster Machine to summon any disaster. Ultra preset with 3D clouds.
 '''
 
 # The [[mixins]] block allows you to declare your mixin config to FML so that it gets loaded.

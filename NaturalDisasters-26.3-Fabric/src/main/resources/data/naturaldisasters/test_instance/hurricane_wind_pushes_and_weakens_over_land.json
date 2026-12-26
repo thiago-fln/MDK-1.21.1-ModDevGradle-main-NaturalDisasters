@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:hurricane_wind_pushes_and_weakens_over_land",
+  "environment": "naturaldisasters:hurricane_wind_pushes_and_weakens_over_land",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 200,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

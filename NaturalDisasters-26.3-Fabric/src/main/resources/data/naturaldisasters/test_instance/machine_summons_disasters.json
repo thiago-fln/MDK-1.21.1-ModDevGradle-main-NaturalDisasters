@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:machine_summons_disasters",
+  "environment": "naturaldisasters:machine_summons_disasters",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 100,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

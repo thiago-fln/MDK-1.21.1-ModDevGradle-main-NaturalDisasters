@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:volcano_forms_erupts_and_cools",
+  "environment": "naturaldisasters:volcano_forms_erupts_and_cools",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 3000,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

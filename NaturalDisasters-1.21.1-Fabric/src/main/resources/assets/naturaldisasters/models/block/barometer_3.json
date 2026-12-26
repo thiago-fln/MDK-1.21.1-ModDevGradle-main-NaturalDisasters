@@ -1,0 +1,4 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {"front": "naturaldisasters:block/barometer_front_3", "side": "minecraft:block/spruce_planks", "top": "minecraft:block/spruce_planks"}
+}

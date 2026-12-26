@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:light_realism_breaks_blocks_without_flying_debris",
+  "environment": "naturaldisasters:light_realism_breaks_blocks_without_flying_debris",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 200,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

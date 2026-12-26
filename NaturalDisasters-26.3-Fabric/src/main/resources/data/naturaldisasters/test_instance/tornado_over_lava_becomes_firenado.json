@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:tornado_over_lava_becomes_firenado",
+  "environment": "naturaldisasters:tornado_over_lava_becomes_firenado",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 200,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

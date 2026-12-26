@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:mobs_inside_closed_shelter_are_not_lifted",
+  "environment": "naturaldisasters:mobs_inside_closed_shelter_are_not_lifted",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 260,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

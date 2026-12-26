@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:flood_covers_plants",
+  "environment": "naturaldisasters:flood_covers_plants",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 200,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

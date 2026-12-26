@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:funnel_lowers_and_meets_the_debris_whirl",
+  "environment": "naturaldisasters:funnel_lowers_and_meets_the_debris_whirl",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 460,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

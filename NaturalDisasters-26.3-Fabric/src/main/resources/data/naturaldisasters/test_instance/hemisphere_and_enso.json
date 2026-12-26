@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:hemisphere_and_enso",
+  "environment": "naturaldisasters:hemisphere_and_enso",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 100,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

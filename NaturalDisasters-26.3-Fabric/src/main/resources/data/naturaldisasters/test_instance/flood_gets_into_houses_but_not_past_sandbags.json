@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:flood_gets_into_houses_but_not_past_sandbags",
+  "environment": "naturaldisasters:flood_gets_into_houses_but_not_past_sandbags",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 420,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "naturaldisasters",
+  "version": "${version}",
+  "name": "Natural Disasters",
+  "description": "Realistic tornadoes (EF1-EF5, 8 types), supercells, hurricanes, cold fronts, volcanoes, tsunamis, floods that get into houses, earthquakes and sandstorms, driven by a living weather engine. Weather radar, rotating tornado sirens, weather instruments, reinforced blocks and a Disaster Machine to summon any disaster. Ultra preset with 3D clouds.",
+  "authors": ["thiago-fln"],
+  "license": "MIT",
+  "icon": "assets/naturaldisasters/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.naturaldisasters.NaturalDisasters"],
+    "client": ["com.naturaldisasters.client.NaturalDisastersClient"]
+  },
+  "mixins": ["naturaldisasters.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "forgeconfigapiport": "*"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": ["BBB", "BIB", "BBB"],
+  "key": {"B": {"item": "minecraft:gray_concrete"}, "I": {"item": "minecraft:iron_ingot"}},
+  "result": {"item": "naturaldisasters:reinforced_concrete", "count": 8}
+}

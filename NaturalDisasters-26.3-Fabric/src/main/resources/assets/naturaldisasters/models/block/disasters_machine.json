@@ -1,0 +1,264 @@
+{
+	"format_version": "26.3",
+	"credit": "Made with Blockbench",
+	"texture_size": [64, 64],
+	"render_type": "minecraft:translucent",
+	"textures": {
+		"0": "naturaldisasters:block/disasters_machine_base",
+		"1": "naturaldisasters:block/disasters_machine_disasters",
+		"particle": "naturaldisasters:block/disasters_machine_base"
+	},
+	"elements": [
+		{
+			"from": [0, 0, 0],
+			"to": [16, 2, 16],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8, 0, 8]},
+			"faces": {
+				"north": {"uv": [8, 3, 12, 3.5], "texture": "#0"},
+				"east": {"uv": [8, 1.5, 12, 2], "texture": "#0"},
+				"south": {"uv": [8, 2, 12, 2.5], "texture": "#0"},
+				"west": {"uv": [8, 2.5, 12, 3], "texture": "#0"},
+				"up": {"uv": [4, 4, 8, 8], "texture": "#0"},
+				"down": {"uv": [4, 0, 8, 4], "texture": "#0"}
+			}
+		},
+		{
+			"name": "Glass",
+			"from": [15, 2, 0],
+			"to": [16, 18, 16],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8, 0, 8]},
+			"faces": {
+				"north": {"uv": [11.25, 15, 15.25, 15.5], "texture": "#0"},
+				"east": {"uv": [10.75, 8, 16, 12.75], "texture": "#0"},
+				"south": {"uv": [11.25, 14, 15.25, 14.5], "texture": "#0"},
+				"west": {"uv": [11.25, 14.5, 15.25, 15], "texture": "#0"},
+				"up": {"uv": [6.25, 12, 10.25, 16], "texture": "#0"},
+				"down": {"uv": [6.25, 8, 10.25, 12], "texture": "#0"}
+			}
+		},
+		{
+			"name": "Glass",
+			"from": [0, 2, 0],
+			"to": [1, 18, 16],
+			"rotation": {"angle": 0, "axis": "y", "origin": [-7, 0, 8]},
+			"faces": {
+				"north": {"uv": [11.25, 15, 15.25, 15.5], "texture": "#0"},
+				"east": {"uv": [11.25, 13.5, 15.25, 14], "texture": "#0"},
+				"south": {"uv": [11.25, 14, 15.25, 14.5], "texture": "#0"},
+				"west": {"uv": [10.75, 8, 16, 12.75], "texture": "#0"},
+				"up": {"uv": [6.25, 12, 10.25, 16], "texture": "#0"},
+				"down": {"uv": [6.25, 8, 10.25, 12], "texture": "#0"}
+			}
+		},
+		{
+			"name": "Glass",
+			"from": [15, 2, 0],
+			"to": [16, 18, 16],
+			"rotation": {"x": 0, "y": -90, "z": 0, "origin": [8, 0, 8]},
+			"faces": {
+				"north": {"uv": [11.25, 15, 15.25, 15.5], "texture": "#0"},
+				"east": {"uv": [10.75, 8, 16, 12.75], "texture": "#0"},
+				"south": {"uv": [11.25, 14, 15.25, 14.5], "texture": "#0"},
+				"west": {"uv": [11.25, 14.5, 15.25, 15], "texture": "#0"},
+				"up": {"uv": [6.25, 12, 10.25, 16], "texture": "#0"},
+				"down": {"uv": [6.25, 8, 10.25, 12], "texture": "#0"}
+			}
+		},
+		{
+			"from": [0, 18, 0],
+			"to": [16, 20, 16],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8, 18, 8]},
+			"faces": {
+				"north": {"uv": [8, 1.5, 12, 2], "texture": "#0"},
+				"east": {"uv": [8, 2, 12, 2.5], "texture": "#0"},
+				"south": {"uv": [8, 2.5, 12, 3], "texture": "#0"},
+				"west": {"uv": [8, 3, 12, 3.5], "texture": "#0"},
+				"up": {"uv": [4, 0, 8, 4], "texture": "#0"},
+				"down": {"uv": [4, 4, 8, 8], "texture": "#0"}
+			}
+		},
+		{
+			"name": "Glass",
+			"from": [15, 2, 0],
+			"to": [16, 18, 16],
+			"rotation": {"x": 0, "y": 90, "z": 0, "origin": [8, 0, 8]},
+			"faces": {
+				"north": {"uv": [14.0625, 16, 16, 14.9375], "texture": "#0"},
+				"east": {"uv": [10.75, 8, 16, 12.75], "texture": "#0"},
+				"south": {"uv": [13.5625, 14.8125, 16, 16], "texture": "#0"},
+				"west": {"uv": [13.5625, 15.0625, 16, 16], "texture": "#0"},
+				"up": {"uv": [15.25, 14.5, 16, 16], "texture": "#0"},
+				"down": {"uv": [8.25, 13, 9, 12], "texture": "#0"}
+			}
+		},
+		{
+			"name": "Tornado",
+			"from": [7, 2, 7],
+			"to": [9, 18, 9],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8, 2, 8]},
+			"faces": {
+				"north": {"uv": [0, 12.5, 11, 16], "texture": "#1"},
+				"east": {"uv": [0, 12.5, 11, 16], "texture": "#1"},
+				"south": {"uv": [0, 12.5, 11, 16], "texture": "#1"},
+				"west": {"uv": [0, 16, 16, 16], "texture": "#1"},
+				"up": {"uv": [0, 12.5, 11, 11], "texture": "#1"},
+				"down": {"uv": [0, 12.5, 11, 11], "texture": "#1"}
+			}
+		},
+		{
+			"name": "Cloud",
+			"from": [1, 16, 1],
+			"to": [15, 18, 15],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8, 2, 8]},
+			"faces": {
+				"north": {"uv": [11.5, 14.5, 16, 16], "texture": "#1"},
+				"east": {"uv": [11, 5.5, 14, 2], "texture": "#1"},
+				"south": {"uv": [11, 6, 14, 3], "texture": "#1"},
+				"west": {"uv": [10.5, 7.5, 14, 4], "texture": "#1"},
+				"up": {"uv": [11.5, 9.5, 16, 14], "texture": "#1"},
+				"down": {"uv": [7.5, 10.5, 13, 14], "texture": "#1"}
+			}
+		},
+		{
+			"name": "Tornado",
+			"from": [7, 2, 7],
+			"to": [9, 20, 9],
+			"rotation": {"angle": 22.5, "axis": "x", "origin": [8, 2, 8]},
+			"faces": {
+				"north": {"uv": [15, 16, 16, 16], "texture": "#1"},
+				"east": {"uv": [0, 12.5, 11, 16], "texture": "#1"},
+				"south": {"uv": [0, 13.5, 7.5, 13], "texture": "#1"},
+				"west": {"uv": [0, 14.5, 7, 15.5], "texture": "#1"},
+				"up": {"uv": [0, 12.5, 11, 11], "texture": "#1"},
+				"down": {"uv": [0, 12.5, 11, 11], "texture": "#1"}
+			}
+		},
+		{
+			"name": "Tornado",
+			"from": [7, 2, 7],
+			"to": [9, 20, 9],
+			"rotation": {"angle": -22.5, "axis": "x", "origin": [8, 2, 8]},
+			"faces": {
+				"north": {"uv": [0, 16, 16, 16], "texture": "#1"},
+				"east": {"uv": [16, 16, 14.5, 16], "texture": "#1"},
+				"south": {"uv": [0, 12.5, 11, 16], "texture": "#1"},
+				"west": {"uv": [0, 12.5, 11, 16], "texture": "#1"},
+				"up": {"uv": [0, 12.5, 11, 11], "texture": "#1"},
+				"down": {"uv": [0, 12.5, 11, 11], "texture": "#1"}
+			}
+		},
+		{
+			"name": "Tornado",
+			"from": [7, 2, 7],
+			"to": [9, 20, 9],
+			"rotation": {"angle": -22.5, "axis": "z", "origin": [8, 2, 8]},
+			"faces": {
+				"north": {"uv": [0, 15.5, 9.5, 16], "texture": "#1"},
+				"east": {"uv": [16, 16, 14.5, 16], "texture": "#1"},
+				"south": {"uv": [0, 12.5, 11, 16], "texture": "#1"},
+				"west": {"uv": [0, 12.5, 11, 16], "texture": "#1"},
+				"up": {"uv": [0, 16, 15.5, 16], "texture": "#1"},
+				"down": {"uv": [0, 16, 14, 14.5], "texture": "#1"}
+			}
+		},
+		{
+			"name": "Flood",
+			"from": [1, 2, 1],
+			"to": [15, 3, 15],
+			"rotation": {"angle": 0, "axis": "y", "origin": [8, 2, 8]},
+			"faces": {
+				"north": {"uv": [0.5, 8.5, 7.5, 9], "texture": "#1"},
+				"east": {"uv": [1, 8.5, 8, 9], "texture": "#1"},
+				"south": {"uv": [2, 8.5, 9, 9], "texture": "#1"},
+				"west": {"uv": [0.5, 8.5, 7.5, 9], "texture": "#1"},
+				"up": {"uv": [2, 0.5, 9, 7.5], "texture": "#1"},
+				"down": {"uv": [2, 1, 9, 8], "texture": "#1"}
+			}
+		},
+		{
+			"name": "Tsunami",
+			"from": [14, 2, 1],
+			"to": [15, 8, 15],
+			"rotation": {"x": 0, "y": -90, "z": 0, "origin": [8, 2, 8]},
+			"faces": {
+				"north": {"uv": [0.5, 6, 1, 9], "texture": "#1"},
+				"east": {"uv": [1, 6, 8, 9], "texture": "#1"},
+				"south": {"uv": [8.5, 6, 9, 9], "texture": "#1"},
+				"west": {"uv": [0.5, 6, 7.5, 9], "texture": "#1"},
+				"up": {"uv": [8.5, 0.5, 9, 7.5], "texture": "#1"},
+				"down": {"uv": [8.5, 1, 9, 8], "texture": "#1"}
+			}
+		},
+		{
+			"name": "Tsunami",
+			"from": [14, 4.25, 2],
+			"to": [15, 7.25, 16],
+			"rotation": {"x": -90, "y": -57.5, "z": 89.99999, "origin": [8, 4.25, 9]},
+			"faces": {
+				"north": {"uv": [0.5, 7.5, 1, 9], "texture": "#1"},
+				"east": {"uv": [1, 7.5, 8, 9], "texture": "#1"},
+				"south": {"uv": [8.5, 7.5, 9, 9], "texture": "#1"},
+				"west": {"uv": [0.5, 7.5, 7.5, 9], "texture": "#1"},
+				"up": {"uv": [8.5, 0.5, 9, 7.5], "texture": "#1"},
+				"down": {"uv": [8.5, 1, 9, 8], "texture": "#1"}
+			}
+		},
+		{
+			"name": "Tornado",
+			"from": [7, 2, 7],
+			"to": [9, 20, 9],
+			"rotation": {"angle": 22.5, "axis": "z", "origin": [8, 2, 8]},
+			"faces": {
+				"north": {"uv": [16, 16, 14.5, 16], "texture": "#1"},
+				"east": {"uv": [0, 12.5, 11, 16], "texture": "#1"},
+				"south": {"uv": [0, 12.5, 11, 16], "texture": "#1"},
+				"west": {"uv": [0, 16, 16, 16], "texture": "#1"},
+				"up": {"uv": [0, 12.5, 11, 11], "texture": "#1"},
+				"down": {"uv": [0, 12.5, 11, 11], "texture": "#1"}
+			}
+		}
+	],
+	"display": {
+		"thirdperson_righthand": {
+			"translation": [0, 2.75, 2.25],
+			"scale": [0.3, 0.3, 0.3]
+		},
+		"thirdperson_lefthand": {
+			"translation": [0, 2.75, 2.25],
+			"scale": [0.3, 0.3, 0.3]
+		},
+		"firstperson_righthand": {
+			"scale": [0.5, 0.5, 0.5]
+		},
+		"firstperson_lefthand": {
+			"scale": [0.5, 0.5, 0.5]
+		},
+		"ground": {
+			"scale": [0.3, 0.3, 0.3]
+		},
+		"gui": {
+			"rotation": [-180, 0, -180],
+			"translation": [0, -1.5, 0],
+			"scale": [0.9, 0.8, 0.9]
+		},
+		"fixed": {
+			"scale": [0.5, 0.5, 0.5]
+		}
+	},
+	"groups": [
+		{
+			"name": "base",
+			"origin": [8, 0, 8],
+			"scope": 0,
+			"color": 0,
+			"children": [0, 1, 2, 3, 4, 5]
+		},
+		{
+			"name": "disasters",
+			"origin": [8, 2, 8],
+			"scope": 0,
+			"color": 0,
+			"children": [6, 7, 8, 9, 10, 11, 12, 13, 14]
+		}
+	]
+}

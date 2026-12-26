@@ -1,0 +1,55 @@
+plugins {
+    id 'java-library'
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+base { archivesName = project.mod_id }
+
+repositories {
+    // Forge Config API Port: the mod's configs use the NeoForge config API on every loader
+    maven { url = 'https://raw.githubusercontent.com/Fuzss/modresources/main/maven/' }
+}
+
+loom {
+    runs {
+        gametest {
+            server()
+            name = 'Game Test'
+            vmArg '-Dnaturaldisasters.gametest=true'
+            runDir 'build/gametest'
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    api "fuzs.forgeconfigapiport:forgeconfigapiport-fabric:${project.fcap_version}"
+}
+
+processResources {
+    def version = project.version
+    inputs.property 'version', version
+    filesMatching('fabric.mod.json') { expand 'version': version }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+    it.options.encoding = 'UTF-8'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+// the game test world is rebuilt on every run
+tasks.matching { it.name == 'runGametest' }.configureEach {
+    doFirst { delete file('build/gametest/world') }
+}
+tasks.matching { it.name == 'runGametest' }.configureEach {
+    if (project.hasProperty('testFilter')) jvmArgs "-Dnaturaldisasters.gametest.filter=${project.property('testFilter')}"
+}

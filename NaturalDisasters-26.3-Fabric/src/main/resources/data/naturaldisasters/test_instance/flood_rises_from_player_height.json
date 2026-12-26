@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:flood_rises_from_player_height",
+  "environment": "naturaldisasters:flood_rises_from_player_height",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 700,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

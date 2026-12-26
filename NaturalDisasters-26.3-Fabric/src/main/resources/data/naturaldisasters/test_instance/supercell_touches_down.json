@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:supercell_touches_down",
+  "environment": "naturaldisasters:supercell_touches_down",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 400,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:ordered_tornado_comes_out_of_the_wall_cloud",
+  "environment": "naturaldisasters:ordered_tornado_comes_out_of_the_wall_cloud",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 300,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

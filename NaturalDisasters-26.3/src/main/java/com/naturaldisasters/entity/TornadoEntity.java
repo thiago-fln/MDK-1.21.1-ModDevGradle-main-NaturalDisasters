@@ -425,12 +425,27 @@ public class TornadoEntity extends Entity {
         return sheltered;
     }
 
+    /**
+     * A solid block (leaves don't count) within 48 blocks above the eyes. The blocks are read directly: sky light
+     * lags a few ticks behind block changes.
+     */
+    private static boolean hasRoof(Level level, Vec3 eye) {
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(Mth.floor(eye.x), Mth.floor(eye.y) + 1, Mth.floor(eye.z));
+        for (int i = 0; i < 48; i++, p.move(net.minecraft.core.Direction.UP)) {
+            BlockState s = level.getBlockState(p);
+            if (s.isSolid() && !s.is(BlockTags.LEAVES)) return true;
+        }
+        return false;
+    }
+
     public static boolean computeSheltered(Level level, Entity e, double cx, double cz) {
         Vec3 eye = e.getEyePosition();
-        if (level.canSeeSky(BlockPos.containing(eye))) return false;
+        if (!hasRoof(level, eye)) return false;
         double dx = cx - eye.x, dz = cz - eye.z, d = Math.sqrt(dx * dx + dz * dz);
         if (d < 1.5) return true; // right under the vortex: only the roof matters
-        double nx = dx / d, nz = dz / d, reach = Math.min(d, 12.0);
+        // always 12 blocks: when the vortex passes right over a building its centre can be inside it, and a ray that
+        // stopped there would never reach the walls
+        double nx = dx / d, nz = dz / d, reach = 12.0;
         // toward the vortex and both ways along the swirling wind
         double[][] dirs = {{nx, nz}, {-nz, nx}, {nz, -nx}};
         for (double[] dir : dirs) {

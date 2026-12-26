@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:earthquake_runs_to_completion",
+  "environment": "naturaldisasters:earthquake_runs_to_completion",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 500,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

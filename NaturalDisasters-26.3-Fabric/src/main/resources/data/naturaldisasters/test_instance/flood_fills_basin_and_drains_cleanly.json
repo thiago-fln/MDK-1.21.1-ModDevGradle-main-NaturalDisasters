@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:flood_fills_basin_and_drains_cleanly",
+  "environment": "naturaldisasters:flood_fills_basin_and_drains_cleanly",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 400,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

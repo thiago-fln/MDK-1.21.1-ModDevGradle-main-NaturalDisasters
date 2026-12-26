@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:reinforced_blocks_survive_violent_tornado",
+  "environment": "naturaldisasters:reinforced_blocks_survive_violent_tornado",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 260,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "level=1": {
+      "model": "naturaldisasters:block/flood_cell_1"
+    },
+    "level=2": {
+      "model": "naturaldisasters:block/flood_cell_2"
+    }
+  }
+}

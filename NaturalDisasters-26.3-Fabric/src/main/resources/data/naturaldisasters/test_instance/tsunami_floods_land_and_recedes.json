@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:function",
+  "function": "naturaldisasters:tsunami_floods_land_and_recedes",
+  "environment": "naturaldisasters:tsunami_floods_land_and_recedes",
+  "structure": "naturaldisasters:empty",
+  "max_ticks": 900,
+  "setup_ticks": 0,
+  "required": true,
+  "sky_access": true,
+  "padding": 8
+}
